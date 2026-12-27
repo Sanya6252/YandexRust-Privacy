@@ -80,7 +80,7 @@ function renderPanel(data){
  const title=document.createElement('div');title.className='panelhead';title.textContent=data.mode==='history'?'Недавняя история':data.mode==='bookmarks'?'Закладки':'Меню';p.appendChild(title);
  const list=data.mode==='history'?data.history:data.mode==='bookmarks'?data.bookmarks:[];
  if(list.length===0){const empty=document.createElement('div');empty.className='muted';empty.textContent='Здесь пока пусто';p.appendChild(empty)}
- list.forEach(item=>{const b=document.createElement('button');b.className='item';b.textContent=item.title||item.url;b.title=item.url;b.onclick=()=>send('open:'+encodeURIComponent(item.url));p.appendChild(b)});
+ list.forEach((item,index)=>{const row=document.createElement('div');row.style.display='flex';row.style.alignItems='center';const b=document.createElement('button');b.className='item';b.style.flex='1';b.textContent=item.title||item.url;b.title=item.url;b.onclick=()=>send('open:'+encodeURIComponent(item.url));row.appendChild(b);if(data.mode==='bookmarks'){const remove=document.createElement('button');remove.className='close';remove.title='Удалить закладку';remove.textContent='×';remove.onclick=()=>send('unbookmark:'+index);row.appendChild(remove)}p.appendChild(row)});
  if(data.mode==='settings'){const note=document.createElement('div');note.className='muted';note.textContent='Настройки пока в разработке. Данные браузера хранятся локально на этом компьютере.';p.appendChild(note)}
 }
 document.getElementById('address').addEventListener('focus',e=>e.target.select());
@@ -102,7 +102,7 @@ enum BrowserEvent {
     Navigate(String), Open(String), Back, Forward, Reload, Home, NewTab,
     SwitchTab(usize), CloseTab(usize), CloseActive,
     PageLoaded(u64, String), TitleChanged(u64, String),
-    Bookmark, ShowPanel(String), ClearHistory,
+    Bookmark, RemoveBookmark(usize), ShowPanel(String), ClearHistory,
 }
 
 struct Tab { id: u64, view: WebView, title: String, url: String }
@@ -275,8 +275,9 @@ impl BrowserApp {
             BrowserEvent::CloseTab(i)=>self.close_tab(i),
             BrowserEvent::CloseActive=>self.close_tab(self.active),
             BrowserEvent::PageLoaded(id,url)=>{if let Some(i)=self.tabs.iter().position(|t|t.id==id){self.add_history(i,url);self.render_tabs();}},
-            BrowserEvent::TitleChanged(id,title)=>{if let Some(i)=self.tabs.iter().position(|t|t.id==id){if let Some(t)=self.tabs.get_mut(i){t.title=title.clone();}self.render_tabs();}},
+            BrowserEvent::TitleChanged(id,title)=>{if let Some(i)=self.tabs.iter().position(|t|t.id==id){let url=if let Some(t)=self.tabs.get_mut(i){t.title=title.clone();t.url.clone()}else{String::new()};if let Some(entry)=self.data.history.iter_mut().rev().find(|e|e.url==url){entry.title=title;}self.save_data();self.render_tabs();}},
             BrowserEvent::Bookmark=>self.bookmark_current(),
+            BrowserEvent::RemoveBookmark(i)=>{if i<self.data.bookmarks.len(){self.data.bookmarks.remove(i);self.save_data();self.render_panel("bookmarks");}},
             BrowserEvent::ShowPanel(mode)=>self.render_panel(&mode),
             BrowserEvent::ClearHistory=>{self.data.history.clear();self.save_data();self.render_panel("history");},
         }
@@ -288,6 +289,7 @@ fn ipc_event(message:&str)->Option<BrowserEvent>{
     if let Some(v)=message.strip_prefix("open:"){return Some(BrowserEvent::Open(percent_decode(v)))}
     if let Some(v)=message.strip_prefix("switch:"){return v.parse().ok().map(BrowserEvent::SwitchTab)}
     if let Some(v)=message.strip_prefix("close:"){return v.parse().ok().map(BrowserEvent::CloseTab)}
+    if let Some(v)=message.strip_prefix("unbookmark:"){return v.parse().ok().map(BrowserEvent::RemoveBookmark)}
     if let Some(v)=message.strip_prefix("show:"){return Some(BrowserEvent::ShowPanel(v.into()))}
     Some(match message {
         "back"=>BrowserEvent::Back,"forward"=>BrowserEvent::Forward,"reload"=>BrowserEvent::Reload,
