@@ -1,7 +1,18 @@
 // Servo engine integration probe. Based on Servo's official winit_minimal example.
 // MPL-2.0; upstream: https://github.com/servo/servo/blob/main/components/servo/examples/winit_minimal.rs
 
-use std::{cell::RefCell, error::Error, rc::Rc};
+use std::{
+    backtrace::Backtrace,
+    cell::RefCell,
+    error::Error,
+    fs::{self, OpenOptions},
+    io::Write,
+    path::PathBuf,
+    rc::Rc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 
 use euclid::Scale;
 use servo::{
@@ -18,6 +29,46 @@ use winit::{
     raw_window_handle::{HasDisplayHandle, HasWindowHandle},
     window::Window,
 };
+
+fn diagnostic_log_path() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("YandexRustPrivacy")
+        .join("servo-test.log")
+}
+
+fn log_line(message: &str) {
+    let path = diagnostic_log_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_secs())
+        .unwrap_or_default();
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "[{timestamp}] {message}");
+    }
+}
+
+fn report_startup_error(title: &str, message: &str) {
+    log_line(&format!("ERROR — {title}: {message}"));
+    let text = format!(
+        "{message}\n\nЖурнал диагностики: {}",
+        diagnostic_log_path().display()
+    );
+    let text_w: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let title_w: Vec<u16> = format!("{title}\0").encode_utf16().collect();
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text_w.as_ptr(),
+            title_w.as_ptr(),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
 
 const HOME_HTML: &str = r#"<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -67,14 +118,44 @@ fn percent_encode(bytes: &[u8]) -> String {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    rustls::crypto::aws_lc_rs::default_provider()
-        .install_default()
-        .expect("Failed to install Rustls crypto provider");
+    std::panic::set_hook(Box::new(|info| {
+        log_line(&format!("PANIC: {info}\n{}", Backtrace::force_capture()));
+    }));
+    log_line("=== Servo test process started ===");
+    log_line(&format!("Arguments: {:?}", std::env::args().collect::<Vec<_>>()));
 
-    let event_loop = EventLoop::with_user_event().build()?;
+    if rustls::crypto::aws_lc_rs::default_provider()
+        .install_default()
+        .is_err()
+    {
+        report_startup_error(
+            "Ошибка криптографического модуля",
+            "Не удалось инициализировать TLS-провайдер Rustls.",
+        );
+        return Err(std::io::Error::other("Rustls provider initialization failed").into());
+    }
+    log_line("Rustls crypto provider initialized");
+
+    let event_loop = match EventLoop::with_user_event().build() {
+        Ok(event_loop) => event_loop,
+        Err(error) => {
+            report_startup_error("Ошибка Windows", &format!("Не удалось создать цикл событий: {error}"));
+            return Err(Box::new(error));
+        }
+    };
+    log_line("Winit event loop created");
     let mut app = App::new(&event_loop);
-    event_loop.run_app(&mut app)?;
-    Ok(())
+    let result = event_loop.run_app(&mut app);
+    match result {
+        Ok(()) => {
+            log_line("Event loop ended normally");
+            Ok(())
+        }
+        Err(error) => {
+            report_startup_error("Ошибка цикла событий", &error.to_string());
+            Err(Box::new(error))
+        }
+    }
 }
 
 struct AppState {
@@ -93,6 +174,7 @@ impl servo::WebViewDelegate for AppState {
 enum App {
     Initial(Waker),
     Running(Rc<AppState>),
+    Failed,
 }
 
 impl App {
@@ -104,7 +186,16 @@ impl App {
 impl ApplicationHandler<WakerEvent> for App {
     fn resumed(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
         if let Self::Initial(waker) = self {
-            let display = event_loop.display_handle().expect("display handle");
+            log_line("Winit resumed callback entered");
+            let display = match event_loop.display_handle() {
+                Ok(display) => display,
+                Err(error) => {
+                    report_startup_error("Ошибка дисплея", &format!("Не удалось получить display handle: {error}"));
+                    *self = Self::Failed;
+                    event_loop.exit();
+                    return;
+                }
+            };
             let window = event_loop
                 .create_window(Window::default_attributes().with_title("YandexRust Privacy"))
                 .expect("window");
@@ -113,12 +204,24 @@ impl ApplicationHandler<WakerEvent> for App {
                 WindowRenderingContext::new(display, handle, window.inner_size())
                     .expect("Servo rendering context"),
             );
-            let _ = context.make_current();
+            log_line("OpenGL rendering context created");
+            if let Err(error) = context.make_current() {
+                report_startup_error(
+                    "Видеодрайвер не поддерживает запуск Servo",
+                    &format!("Не удалось активировать OpenGL-контекст: {error:?}. Вероятно, видеодрайвер не предоставляет необходимую функцию или версию OpenGL."),
+                );
+                *self = Self::Failed;
+                event_loop.exit();
+                return;
+            }
+            log_line("OpenGL context made current successfully");
 
+            log_line("Creating Servo engine");
             let servo = ServoBuilder::default()
                 .event_loop_waker(Box::new(waker.clone()))
                 .build();
             servo.setup_logging();
+            log_line("Servo engine initialized");
 
             let state = Rc::new(AppState {
                 window,
@@ -135,16 +238,19 @@ impl ApplicationHandler<WakerEvent> for App {
             };
             match initial_url {
                 Ok(url) => {
+                    log_line(&format!("Creating initial WebView: {url}"));
                     let view = WebViewBuilder::new(&state.servo, state.rendering_context.clone())
                         .url(url)
                         .hidpi_scale_factor(Scale::new(state.window.scale_factor() as f32))
                         .delegate(state.clone())
                         .build();
                     state.webviews.borrow_mut().push(view);
+                    log_line("Initial WebView created successfully");
                     *self = Self::Running(state);
                 }
                 Err(error) => {
-                    eprintln!("Invalid initial URL: {error}");
+                    report_startup_error("Ошибка стартовой страницы", &format!("Некорректный адрес: {error}"));
+                    *self = Self::Failed;
                     event_loop.exit();
                 }
             }
