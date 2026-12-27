@@ -7,7 +7,7 @@ AppPublisher=YandexRust Privacy Project
 DefaultDirName={autopf}\YandexRust Privacy
 DefaultGroupName=YandexRust Privacy
 DisableProgramGroupPage=yes
-OutputDir=installer
+OutputDir=.
 OutputBaseFilename=YandexRust-Privacy-Setup-x64
 Compression=lzma
 SolidCompression=yes
@@ -16,7 +16,7 @@ ArchitecturesInstallIn64BitMode=x64
 UninstallDisplayIcon={app}\YandexRust-Privacy.exe
 
 [Files]
-Source: "target\release\yandexrust-privacy.exe"; DestDir: "{app}"; DestName: "YandexRust-Privacy.exe"; Flags: ignoreversion
+Source: "..\target\release\yandexrust-privacy.exe"; DestDir: "{app}"; DestName: "YandexRust-Privacy.exe"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\YandexRust Privacy"; Filename: "{app}\YandexRust-Privacy.exe"
