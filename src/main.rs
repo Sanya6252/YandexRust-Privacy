@@ -1,5 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use serde::{Deserialize, Serialize};
+use std::{
+    env, fs,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -9,62 +15,95 @@ use winit::{
 };
 use wry::{
     dpi::{LogicalPosition, LogicalSize as WebLogicalSize},
-    Rect, WebView, WebViewBuilder,
+    PageLoadEvent, Rect, WebView, WebViewBuilder,
 };
 
-const TOOLBAR_HEIGHT: f64 = 108.0;
+const TOOLBAR_HEIGHT: f64 = 112.0;
 const HOME_URL: &str = "https://ya.ru";
+const MAX_TABS: usize = 6;
 
 const TOOLBAR_HTML: &str = r#"<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}
-body{font:14px "Segoe UI",Arial,sans-serif;background:#f2f3f5;color:#202124}
-.tabs{height:42px;display:flex;align-items:end;padding:0 12px;gap:6px;background:#e8eaf0;overflow:hidden}
-.tab{height:34px;min-width:130px;max-width:230px;padding:0 10px 0 13px;display:flex;align-items:center;gap:8px;background:#f7f8fa;border-radius:10px 10px 0 0;color:#292b30;cursor:pointer}
+body{font:14px "Segoe UI",Arial,sans-serif;background:#f1f2f4;color:#202124}
+.tabs{height:44px;display:flex;align-items:end;padding:0 12px;gap:5px;background:#e8eaf0;overflow:hidden}
+.tab{height:35px;min-width:105px;max-width:220px;padding:0 8px 0 12px;display:flex;align-items:center;gap:8px;background:#f7f8fa;border-radius:10px 10px 0 0;color:#292b30;cursor:pointer;flex:0 1 190px}
 .tab.active{background:#fff}.tabname{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .favicon{width:9px;height:9px;border-radius:50%;background:#fc3f1d;flex:none}
-.close{border:0;background:transparent;color:#818792;border-radius:50%;font-size:15px;width:22px;height:22px;cursor:pointer}
+.close{border:0;background:transparent;color:#818792;border-radius:50%;font-size:15px;width:22px;height:22px;cursor:pointer;flex:none}
 .close:hover{background:#e8eaf0}.plus{height:30px;width:30px;border:0;border-radius:50%;background:transparent;font-size:22px;color:#555;cursor:pointer;flex:none}
-.plus:hover,.nav:hover,.round:hover{background:#e9edf2}
-.toolbar{height:66px;display:flex;align-items:center;gap:8px;padding:0 15px;background:#fff;border-bottom:1px solid #e4e6eb}
+.plus:hover,.nav:hover,.round:hover,.menu:hover{background:#e9edf2}
+.toolbar{height:68px;display:flex;align-items:center;gap:7px;padding:0 14px;background:#fff;border-bottom:1px solid #e4e6eb}
 .nav{width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:#4b5563;font-size:20px;cursor:pointer;flex:none}
 .address-wrap{height:40px;display:flex;align-items:center;flex:1;min-width:80px;border:1px solid #e2e5e9;border-radius:14px;background:#f4f5f7;padding:0 13px;gap:9px}
 .address-wrap:focus-within{background:#fff;border-color:#aab8d2;box-shadow:0 0 0 2px #e6edfa}
 input{border:0;outline:0;background:transparent;width:100%;font-size:14px;color:#24262a}
-.round{width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:#4b5563;font-size:18px;cursor:pointer;flex:none}
-.menu{width:34px;height:34px;border:0;border-radius:50%;background:transparent;font-size:20px;color:#555;cursor:pointer}
+.round,.menu{width:35px;height:35px;border:0;border-radius:50%;background:transparent;color:#4b5563;font-size:18px;cursor:pointer;flex:none}
+.panel{display:none;position:absolute;right:13px;top:51px;width:300px;max-height:calc(100% - 60px);overflow:auto;background:#fff;border:1px solid #e4e6eb;border-radius:15px;box-shadow:0 12px 35px #18243a25;padding:10px;z-index:5}
+.panel.open{display:block}.panelhead{font-weight:600;padding:8px 9px 10px}.item{display:block;width:100%;border:0;text-align:left;background:#fff;border-radius:9px;padding:9px;color:#30343b;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item:hover{background:#f1f3f6}.muted{color:#858b95;font-size:12px;padding:7px 9px}
+.sep{height:1px;background:#eceef1;margin:7px 0}
 </style></head><body>
-<div class="tabs" id="tabs"><div class="tab active"><i class="favicon"></i><span class="tabname">Яндекс</span></div><button class="plus" onclick="send('newtab')" title="Новая вкладка">+</button></div>
+<div class="tabs" id="tabs"></div>
 <div class="toolbar">
 <button class="nav" title="Назад" onclick="send('back')">‹</button><button class="nav" title="Вперёд" onclick="send('forward')">›</button><button class="nav" title="Обновить" onclick="send('reload')">↻</button>
 <div class="address-wrap"><span style="color:#7b8490">⌕</span><input id="address" spellcheck="false" autocomplete="off" placeholder="Введите адрес или поисковый запрос" onkeydown="if(event.key==='Enter')go()"></div>
-<button class="round" title="Домой" onclick="send('home')">⌂</button><button class="round" title="Открыть" onclick="go()">➜</button>
-<button class="menu" title="Меню" onclick="send('menu')">⋮</button>
+<button class="round" title="Добавить закладку" onclick="send('bookmark')">☆</button><button class="round" title="Домой" onclick="send('home')">⌂</button><button class="menu" title="Меню" onclick="togglePanel()">⋮</button>
 </div>
+<div id="panel" class="panel"></div>
 <script>
 function send(s){if(window.ipc)window.ipc.postMessage(s)}
 function go(){let v=document.getElementById('address').value.trim();if(v)send('navigate:'+encodeURIComponent(v))}
-function renderTabs(count,active){
+function renderTabs(items,active){
  const root=document.getElementById('tabs');root.innerHTML='';
- for(let i=0;i<count;i++){
+ items.forEach((item,i)=>{
   const tab=document.createElement('div');tab.className='tab'+(i===active?' active':'');
-  tab.innerHTML='<i class="favicon"></i><span class="tabname">Вкладка '+(i+1)+'</span><button class="close" title="Закрыть">×</button>';
-  tab.onclick=()=>send('switch:'+i);
-  tab.querySelector('.close').onclick=(e)=>{e.stopPropagation();send('close:'+i)};
-  root.appendChild(tab);
- }
+  const dot=document.createElement('i');dot.className='favicon';
+  const name=document.createElement('span');name.className='tabname';name.textContent=item.title||'Новая вкладка';
+  const close=document.createElement('button');close.className='close';close.textContent='×';close.title='Закрыть вкладку';
+  close.onclick=e=>{e.stopPropagation();send('close:'+i)};
+  tab.append(dot,name,close);tab.onclick=()=>send('switch:'+i);root.appendChild(tab);
+ });
  const plus=document.createElement('button');plus.className='plus';plus.title='Новая вкладка';plus.textContent='+';plus.onclick=()=>send('newtab');root.appendChild(plus);
 }
+function setAddress(value){document.getElementById('address').value=value||''}
+function togglePanel(){document.getElementById('panel').classList.toggle('open');send('panel')}
+function renderPanel(data){
+ const p=document.getElementById('panel');p.innerHTML='';
+ const head=document.createElement('div');head.className='panelhead';head.textContent='ЯRust — меню';p.appendChild(head);
+ const actions=[['Новая вкладка','newtab'],['Добавить текущую страницу в закладки','bookmark'],['Закладки','show:bookmarks'],['История','show:history'],['Очистить историю','clearhistory'],['Настройки','show:settings']];
+ actions.forEach(([label,cmd])=>{const b=document.createElement('button');b.className='item';b.textContent=label;b.onclick=()=>{send(cmd);p.classList.remove('open')};p.appendChild(b)});
+ const sep=document.createElement('div');sep.className='sep';p.appendChild(sep);
+ const title=document.createElement('div');title.className='panelhead';title.textContent=data.mode==='history'?'Недавняя история':data.mode==='bookmarks'?'Закладки':'Состояние';p.appendChild(title);
+ const list=data.mode==='history'?data.history:data.mode==='bookmarks'?data.bookmarks:[];
+ if(list.length===0){const empty=document.createElement('div');empty.className='muted';empty.textContent='Здесь пока пусто';p.appendChild(empty)}
+ list.forEach(item=>{const b=document.createElement('button');b.className='item';b.textContent=item.title||item.url;b.title=item.url;b.onclick=()=>send('open:'+encodeURIComponent(item.url));p.appendChild(b)});
+ if(data.mode==='settings'){const note=document.createElement('div');note.className='muted';note.textContent='Настройки пока в разработке. Данные браузера хранятся локально на этом компьютере.';p.appendChild(note)}
+}
 document.getElementById('address').addEventListener('focus',e=>e.target.select());
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='l'){e.preventDefault();document.getElementById('address').focus()}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='t'){e.preventDefault();send('newtab')}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='w'){e.preventDefault();send('closeactive')}});
 </script></body></html>"#;
 
-enum BrowserEvent {
-    Navigate(String), Back, Forward, Reload, Home, NewTab,
-    SwitchTab(usize), CloseTab(usize),
+#[derive(Clone, Serialize, Deserialize)]
+struct Entry { title: String, url: String, visited: u64 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct BrowserData {
+    bookmarks: Vec<Entry>,
+    history: Vec<Entry>,
+    session_urls: Vec<String>,
+    active_index: usize,
 }
 
-struct Tab { view: WebView }
+enum BrowserEvent {
+    Navigate(String), Open(String), Back, Forward, Reload, Home, NewTab,
+    SwitchTab(usize), CloseTab(usize), CloseActive,
+    PageLoaded(usize, String), TitleChanged(usize, String),
+    Bookmark, ShowPanel(String), ClearHistory,
+}
+
+struct Tab { view: WebView, title: String, url: String }
 
 struct BrowserApp {
     window: Option<Window>,
@@ -72,228 +111,233 @@ struct BrowserApp {
     tabs: Vec<Tab>,
     active: usize,
     proxy: EventLoopProxy<BrowserEvent>,
+    data: BrowserData,
 }
 
 impl BrowserApp {
     fn new(proxy: EventLoopProxy<BrowserEvent>) -> Self {
-        Self { window: None, toolbar: None, tabs: Vec::new(), active: 0, proxy }
+        Self { window: None, toolbar: None, tabs: Vec::new(), active: 0, proxy, data: Self::load_data() }
+    }
+
+    fn data_path() -> PathBuf {
+        let base = env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(env::temp_dir);
+        base.join("YandexRustPrivacy").join("browser-data.json")
+    }
+
+    fn load_data() -> BrowserData {
+        fs::read(Self::data_path()).ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn save_data(&mut self) {
+        self.data.session_urls = self.tabs.iter().map(|t| t.url.clone()).collect();
+        self.data.active_index = self.active;
+        let path = Self::data_path();
+        if let Some(parent) = path.parent() { let _ = fs::create_dir_all(parent); }
+        if let Ok(bytes) = serde_json::to_vec_pretty(&self.data) { let _ = fs::write(path, bytes); }
     }
 
     fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
-        Rect {
-            position: LogicalPosition::new(x, y).into(),
-            size: WebLogicalSize::new(width.max(1.0), height.max(1.0)).into(),
-        }
+        Rect { position: LogicalPosition::new(x, y).into(),
+            size: WebLogicalSize::new(width.max(1.0), height.max(1.0)).into() }
     }
 
     fn dimensions(&self) -> (f64, f64) {
         let window = self.window.as_ref().unwrap();
-        let size = window.inner_size();
-        let scale = window.scale_factor();
+        let size = window.inner_size(); let scale = window.scale_factor();
         (size.width as f64 / scale, size.height as f64 / scale)
     }
 
     fn layout_tabs(&self) {
         let (width, height) = self.dimensions();
         for (index, tab) in self.tabs.iter().enumerate() {
-            let bounds = if index == self.active {
-                Self::rect(0.0, TOOLBAR_HEIGHT, width, height - TOOLBAR_HEIGHT)
-            } else {
-                Self::rect(-10000.0, -10000.0, 1.0, 1.0)
-            };
+            let bounds = if index == self.active { Self::rect(0.0, TOOLBAR_HEIGHT, width, height-TOOLBAR_HEIGHT) }
+                else { Self::rect(-10000.0, -10000.0, 1.0, 1.0) };
             let _ = tab.view.set_bounds(bounds);
         }
     }
 
     fn render_tabs(&self) {
-        if let Some(toolbar) = &self.toolbar {
-            let script = format!("renderTabs({},{});", self.tabs.len(), self.active);
-            let _ = toolbar.evaluate_script(&script);
+        if let Some(toolbar)=&self.toolbar {
+            let items:Vec<_>=self.tabs.iter().map(|t|serde_json::json!({"title":t.title})).collect();
+            let json=serde_json::to_string(&items).unwrap_or_else(|_|"[]".into());
+            let _=toolbar.evaluate_script(&format!("renderTabs({json},{});",self.active));
+            if let Some(tab)=self.tabs.get(self.active) {
+                let value=serde_json::to_string(&tab.url).unwrap_or_else(|_|"\"\"".into());
+                let _=toolbar.evaluate_script(&format!("setAddress({value});"));
+            }
+        }
+    }
+
+    fn render_panel(&self, mode: &str) {
+        if let Some(toolbar)=&self.toolbar {
+            let mut data=serde_json::json!({"mode":mode,"bookmarks":[],"history":[]});
+            if mode=="bookmarks" {
+                data["bookmarks"]=serde_json::to_value(&self.data.bookmarks).unwrap_or_default();
+            } else if mode=="history" {
+                data["history"]=serde_json::to_value(self.data.history.iter().rev().take(30).collect::<Vec<_>>()).unwrap_or_default();
+            }
+            let json=serde_json::to_string(&data).unwrap_or_else(|_|"{}".into());
+            let _=toolbar.evaluate_script(&format!("renderPanel({json});"));
         }
     }
 
     fn create_tab(&mut self, event_loop: &ActiveEventLoop, url: &str) {
-        let Some(window) = self.window.as_ref() else { return; };
-        let (width, height) = self.dimensions();
-        let proxy = self.proxy.clone();
-        let initial_bounds = Self::rect(0.0, TOOLBAR_HEIGHT, width, height - TOOLBAR_HEIGHT);
-        let builder = WebViewBuilder::new()
+        if self.tabs.len()>=MAX_TABS { self.render_panel("settings"); return; }
+        let Some(window)=self.window.as_ref() else{return};
+        let (width,height)=self.dimensions();
+        let index=self.tabs.len();
+        let proxy_load=self.proxy.clone();
+        let proxy_title=self.proxy.clone();
+        let builder=WebViewBuilder::new()
             .with_url(url)
-            .with_bounds(initial_bounds)
-            .with_ipc_handler(move |request| {
-                let message = request.body().as_str();
-                let event = if let Some(encoded) = message.strip_prefix("navigate:") {
-                    BrowserEvent::Navigate(percent_decode(encoded))
-                } else if let Some(index) = message.strip_prefix("switch:").and_then(|v| v.parse().ok()) {
-                    BrowserEvent::SwitchTab(index)
-                } else if let Some(index) = message.strip_prefix("close:").and_then(|v| v.parse().ok()) {
-                    BrowserEvent::CloseTab(index)
-                } else {
-                    match message {
-                        "back" => BrowserEvent::Back,
-                        "forward" => BrowserEvent::Forward,
-                        "reload" => BrowserEvent::Reload,
-                        "home" => BrowserEvent::Home,
-                        "newtab" => BrowserEvent::NewTab,
-                        _ => return,
-                    }
-                };
-                let _ = proxy.send_event(event);
-            });
+            .with_bounds(Self::rect(0.0,TOOLBAR_HEIGHT,width,height-TOOLBAR_HEIGHT))
+            .with_on_page_load_handler(move |event,url| {
+                if matches!(event,PageLoadEvent::Finished) { let _=proxy_load.send_event(BrowserEvent::PageLoaded(index,url)); }
+            })
+            .with_document_title_changed_handler(move |title| { let _=proxy_title.send_event(BrowserEvent::TitleChanged(index,title)); });
         match builder.build_as_child(window) {
-            Ok(view) => {
-                self.tabs.push(Tab { view });
-                self.active = self.tabs.len() - 1;
-                self.layout_tabs();
-                self.render_tabs();
+            Ok(view)=>{
+                self.tabs.push(Tab{view,title:"Загрузка…".into(),url:url.into()});
+                self.active=self.tabs.len()-1; self.layout_tabs(); self.render_tabs(); self.save_data();
             }
-            Err(error) => {
-                eprintln!("Не удалось создать вкладку WebView2: {error}");
-                event_loop.exit();
-            }
+            Err(error)=>{eprintln!("Не удалось создать вкладку WebView2: {error}");event_loop.exit();}
         }
     }
 
-    fn navigate(&self, value: &str) {
-        let input = value.trim();
-        if input.is_empty() { return; }
-        let url = if input.starts_with("https://") || input.starts_with("http://") {
-            input.to_string()
-        } else if input.contains('.') && !input.contains(' ') {
-            format!("https://{input}")
-        } else {
-            format!("https://yandex.ru/search/?text={}", percent_encode(input))
-        };
-        if let Some(tab) = self.tabs.get(self.active) {
-            let _ = tab.view.load_url(&url);
+    fn navigate(&self,value:&str) {
+        let input=value.trim(); if input.is_empty(){return}
+        let url=if input.starts_with("https://")||input.starts_with("http://"){input.to_string()}
+        else if input.contains('.')&&!input.contains(' '){format!("https://{input}")}
+        else{format!("https://yandex.ru/search/?text={}",percent_encode(input))};
+        if let Some(tab)=self.tabs.get(self.active){let _=tab.view.load_url(&url);}
+    }
+
+    fn add_history(&mut self,index:usize,url:String) {
+        if url.is_empty() || url.starts_with("about:") {return}
+        let title=self.tabs.get(index).map(|t|t.title.clone()).unwrap_or_else(||url.clone());
+        let visited=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        if self.data.history.last().map(|e|e.url.as_str())!=Some(url.as_str()) {
+            self.data.history.push(Entry{title,url:url.clone(),visited});
+            if self.data.history.len()>500 { self.data.history.drain(0..self.data.history.len()-500); }
+        }
+        if let Some(tab)=self.tabs.get_mut(index){tab.url=url;}
+        self.save_data();
+    }
+
+    fn bookmark_current(&mut self) {
+        if let Some(tab)=self.tabs.get(self.active) {
+            let url=tab.url.clone(); let title=tab.title.clone();
+            if !url.is_empty() && !url.starts_with("about:") && !self.data.bookmarks.iter().any(|e|e.url==url) {
+                let visited=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+                self.data.bookmarks.push(Entry{title,url,visited});
+            }
+            self.save_data(); self.render_panel("bookmarks");
         }
     }
 
-    fn handle(&mut self, event_loop: &ActiveEventLoop, event: BrowserEvent) {
+    fn close_tab(&mut self,index:usize) {
+        if index>=self.tabs.len(){return}
+        if self.tabs.len()==1 {
+            if let Some(tab)=self.tabs.first(){let _=tab.view.load_url(HOME_URL);}
+            return
+        }
+        self.tabs.remove(index);
+        if self.active>index{self.active-=1}else if self.active>=self.tabs.len(){self.active=self.tabs.len()-1}
+        self.layout_tabs();self.render_tabs();self.save_data();
+    }
+
+    fn handle(&mut self,event_loop:&ActiveEventLoop,event:BrowserEvent) {
         match event {
-            BrowserEvent::Navigate(value) => self.navigate(&value),
-            BrowserEvent::Back => if let Some(t) = self.tabs.get(self.active) { let _ = t.view.go_back(); },
-            BrowserEvent::Forward => if let Some(t) = self.tabs.get(self.active) { let _ = t.view.go_forward(); },
-            BrowserEvent::Reload => if let Some(t) = self.tabs.get(self.active) { let _ = t.view.reload(); },
-            BrowserEvent::Home => if let Some(t) = self.tabs.get(self.active) { let _ = t.view.load_url(HOME_URL); },
-            BrowserEvent::NewTab => self.create_tab(event_loop, HOME_URL),
-            BrowserEvent::SwitchTab(index) => {
-                if index < self.tabs.len() { self.active = index; self.layout_tabs(); self.render_tabs(); }
-            }
-            BrowserEvent::CloseTab(index) => {
-                if self.tabs.len() > 1 && index < self.tabs.len() {
-                    self.tabs.remove(index);
-                    if self.active > index { self.active -= 1; }
-                    else if self.active >= self.tabs.len() { self.active = self.tabs.len() - 1; }
-                    self.layout_tabs();
-                    self.render_tabs();
-                }
-            }
+            BrowserEvent::Navigate(v)|BrowserEvent::Open(v)=>self.navigate(&v),
+            BrowserEvent::Back=>if let Some(t)=self.tabs.get(self.active){let _=t.view.go_back();},
+            BrowserEvent::Forward=>if let Some(t)=self.tabs.get(self.active){let _=t.view.go_forward();},
+            BrowserEvent::Reload=>if let Some(t)=self.tabs.get(self.active){let _=t.view.reload();},
+            BrowserEvent::Home=>if let Some(t)=self.tabs.get(self.active){let _=t.view.load_url(HOME_URL);},
+            BrowserEvent::NewTab=>self.create_tab(event_loop,HOME_URL),
+            BrowserEvent::SwitchTab(i)=>if i<self.tabs.len(){self.active=i;self.layout_tabs();self.render_tabs();self.save_data();},
+            BrowserEvent::CloseTab(i)=>self.close_tab(i),
+            BrowserEvent::CloseActive=>self.close_tab(self.active),
+            BrowserEvent::PageLoaded(i,url)=>{self.add_history(i,url);self.render_tabs();},
+            BrowserEvent::TitleChanged(i,title)=>{if let Some(t)=self.tabs.get_mut(i){t.title=title;}self.render_tabs();},
+            BrowserEvent::Bookmark=>self.bookmark_current(),
+            BrowserEvent::ShowPanel(mode)=>self.render_panel(&mode),
+            BrowserEvent::ClearHistory=>{self.data.history.clear();self.save_data();self.render_panel("history");},
         }
     }
+}
+
+fn ipc_event(message:&str)->Option<BrowserEvent>{
+    if let Some(v)=message.strip_prefix("navigate:"){return Some(BrowserEvent::Navigate(percent_decode(v)))}
+    if let Some(v)=message.strip_prefix("open:"){return Some(BrowserEvent::Open(percent_decode(v)))}
+    if let Some(v)=message.strip_prefix("switch:"){return v.parse().ok().map(BrowserEvent::SwitchTab)}
+    if let Some(v)=message.strip_prefix("close:"){return v.parse().ok().map(BrowserEvent::CloseTab)}
+    if let Some(v)=message.strip_prefix("show:"){return Some(BrowserEvent::ShowPanel(v.into()))}
+    Some(match message {
+        "back"=>BrowserEvent::Back,"forward"=>BrowserEvent::Forward,"reload"=>BrowserEvent::Reload,
+        "home"=>BrowserEvent::Home,"newtab"=>BrowserEvent::NewTab,"closeactive"=>BrowserEvent::CloseActive,
+        "bookmark"=>BrowserEvent::Bookmark,"clearhistory"=>BrowserEvent::ClearHistory,
+        "panel"=>return None,_=>return None,
+    })
 }
 
 impl ApplicationHandler<BrowserEvent> for BrowserApp {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() { return; }
-        let attrs = Window::default_attributes()
-            .with_title("ЯRust — браузер")
-            .with_inner_size(LogicalSize::new(1180.0, 760.0))
-            .with_min_inner_size(LogicalSize::new(720.0, 480.0));
-        let window = match event_loop.create_window(attrs) {
-            Ok(w) => w,
-            Err(e) => { eprintln!("Ошибка создания окна: {e}"); event_loop.exit(); return; }
-        };
-        self.window = Some(window);
-        let (width, _) = self.dimensions();
-        let toolbar_bounds = Self::rect(0.0, 0.0, width, TOOLBAR_HEIGHT);
-        let proxy = self.proxy.clone();
-        let toolbar = match WebViewBuilder::new()
-            .with_html(TOOLBAR_HTML)
-            .with_bounds(toolbar_bounds)
-            .with_ipc_handler(move |request| {
-                let message = request.body().as_str();
-                let event = if let Some(encoded) = message.strip_prefix("navigate:") {
-                    BrowserEvent::Navigate(percent_decode(encoded))
-                } else if let Some(index) = message.strip_prefix("switch:").and_then(|v| v.parse().ok()) {
-                    BrowserEvent::SwitchTab(index)
-                } else if let Some(index) = message.strip_prefix("close:").and_then(|v| v.parse().ok()) {
-                    BrowserEvent::CloseTab(index)
-                } else {
-                    match message {
-                        "back" => BrowserEvent::Back,
-                        "forward" => BrowserEvent::Forward,
-                        "reload" => BrowserEvent::Reload,
-                        "home" => BrowserEvent::Home,
-                        "newtab" => BrowserEvent::NewTab,
-                        _ => return,
-                    }
-                };
-                let _ = proxy.send_event(event);
-            })
-            .build_as_child(self.window.as_ref().unwrap()) {
-                Ok(view) => view,
-                Err(e) => { eprintln!("Не удалось создать панель браузера: {e}"); event_loop.exit(); return; }
+    fn resumed(&mut self,event_loop:&ActiveEventLoop){
+        if self.window.is_some(){return}
+        let attrs=Window::default_attributes().with_title("ЯRust — браузер")
+            .with_inner_size(LogicalSize::new(1180.0,760.0))
+            .with_min_inner_size(LogicalSize::new(720.0,480.0));
+        let window=match event_loop.create_window(attrs){Ok(w)=>w,Err(e)=>{eprintln!("Ошибка создания окна: {e}");event_loop.exit();return}};
+        self.window=Some(window);
+        let(width,_)=self.dimensions();
+        let proxy=self.proxy.clone();
+        let toolbar=match WebViewBuilder::new().with_html(TOOLBAR_HTML)
+            .with_bounds(Self::rect(0.0,0.0,width,TOOLBAR_HEIGHT))
+            .with_ipc_handler(move|request|{
+                if let Some(event)=ipc_event(request.body()){let _=proxy.send_event(event);}
+            }).build_as_child(self.window.as_ref().unwrap()){
+                Ok(v)=>v,Err(e)=>{eprintln!("Не удалось создать панель браузера: {e}");event_loop.exit();return}
             };
-        self.toolbar = Some(toolbar);
-        self.create_tab(event_loop, HOME_URL);
+        self.toolbar=Some(toolbar);
+        let mut restore=self.data.session_urls.clone();
+        if restore.is_empty(){restore.push(HOME_URL.into());}
+        let active=self.data.active_index.min(restore.len().saturating_sub(1));
+        for url in restore.into_iter().take(MAX_TABS){self.create_tab(event_loop,&url);}
+        self.active=active.min(self.tabs.len().saturating_sub(1));
+        self.layout_tabs();self.render_tabs();self.save_data();
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: BrowserEvent) {
-        self.handle(event_loop, event);
-    }
+    fn user_event(&mut self,event_loop:&ActiveEventLoop,event:BrowserEvent){self.handle(event_loop,event);}
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self,event_loop:&ActiveEventLoop,_id:WindowId,event:WindowEvent){
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(size) => {
-                if let Some(window) = &self.window {
-                    let scale = window.scale_factor();
-                    let width = size.width as f64 / scale;
-                    let height = size.height as f64 / scale;
-                    if let Some(toolbar) = &self.toolbar {
-                        let _ = toolbar.set_bounds(Self::rect(0.0, 0.0, width, TOOLBAR_HEIGHT));
-                    }
-                    let _ = size;
-                    let _ = height;
+            WindowEvent::CloseRequested=>{self.save_data();event_loop.exit();}
+            WindowEvent::Resized(size)=>{
+                if let Some(window)=&self.window{
+                    let scale=window.scale_factor();let width=size.width as f64/scale;
+                    if let Some(toolbar)=&self.toolbar{let _=toolbar.set_bounds(Self::rect(0.0,0.0,width,TOOLBAR_HEIGHT));}
                     self.layout_tabs();
                 }
             }
-            _ => {}
+            _=>{}
         }
     }
 }
 
-fn percent_encode(input: &str) -> String {
-    let mut out = String::new();
-    for byte in input.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) { out.push(byte as char); }
-        else { out.push_str(&format!("%{byte:02X}")); }
-    }
+fn percent_encode(input:&str)->String{
+    let mut out=String::new();
+    for byte in input.bytes(){if byte.is_ascii_alphanumeric()||b"-_.~".contains(&byte){out.push(byte as char)}else{out.push_str(&format!("%{byte:02X}"))}}
     out
 }
-
-fn percent_decode(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(value) = u8::from_str_radix(&input[i + 1..i + 3], 16) {
-                out.push(value); i += 3; continue;
-            }
-        }
-        out.push(bytes[i]); i += 1;
-    }
+fn percent_decode(input:&str)->String{
+    let bytes=input.as_bytes();let mut out=Vec::with_capacity(bytes.len());let mut i=0;
+    while i<bytes.len(){if bytes[i]==b'%'&&i+2<bytes.len(){if let Ok(v)=u8::from_str_radix(&input[i+1..i+3],16){out.push(v);i+=3;continue}}out.push(bytes[i]);i+=1;}
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn main() {
-    let event_loop = EventLoop::<BrowserEvent>::with_user_event().build()
-        .expect("Не удалось создать цикл событий Windows");
-    let proxy = event_loop.create_proxy();
-    let mut app = BrowserApp::new(proxy);
-    if let Err(error) = event_loop.run_app(&mut app) {
-        eprintln!("Ошибка приложения: {error}");
-    }
+fn main(){
+    let event_loop=EventLoop::<BrowserEvent>::with_user_event().build().expect("Не удалось создать цикл событий Windows");
+    let proxy=event_loop.create_proxy();let mut app=BrowserApp::new(proxy);
+    if let Err(error)=event_loop.run_app(&mut app){eprintln!("Ошибка приложения: {error}");}
 }
