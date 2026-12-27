@@ -72,32 +72,68 @@ fn report_startup_error(title: &str, message: &str) {
 
 const HOME_HTML: &str = r#"<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Новая вкладка</title>
+<title>Новая вкладка — YandexRust</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:Arial, sans-serif;color:#202124}
-body{min-height:100vh;background:linear-gradient(135deg,#dce8f8 0%,#e9e9f2 45%,#dce4ef 100%);padding:7vh 7vw}
-.top{display:flex;justify-content:flex-end;gap:12px;color:#4b5563;font-size:14px}
-main{max-width:850px;margin:12vh auto 0;text-align:center}
-.logo{font-size:58px;font-weight:700;letter-spacing:-3px;color:#fc3f1d;margin-bottom:32px}
-.search{display:flex;background:#fff;border-radius:18px;padding:8px;box-shadow:0 8px 30px #24364b20}
-input{flex:1;min-width:0;border:0;outline:0;padding:16px 18px;font-size:18px;background:transparent}
-button{border:0;border-radius:13px;background:#fc3f1d;color:white;padding:0 26px;font-size:16px;cursor:pointer}
-.tiles{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;margin:44px auto}
-.tile{width:105px;color:#303846;text-decoration:none;font-size:14px}
-.circle{width:58px;height:58px;border-radius:19px;background:#ffffffc9;margin:0 auto 10px;display:grid;place-items:center;font-size:24px;box-shadow:0 4px 16px #24364b12}
-.hint{color:#697586;font-size:14px;margin-top:30px}
-@media(max-width:600px){body{padding:24px}main{margin-top:15vh}.logo{font-size:44px}}
-</style></head><body><div class="top"><span>Новая вкладка</span></div>
-<main><div class="logo">Я</div><form class="search" id="search"><input id="q" autofocus placeholder="Найдите что угодно или введите адрес"><button>Найти</button></form>
-<div class="tiles">
-<a class="tile" href="https://ya.ru"><div class="circle">Я</div>Яндекс</a>
-<a class="tile" href="https://mail.yandex.ru"><div class="circle">✉</div>Почта</a>
-<a class="tile" href="https://yandex.ru/video"><div class="circle">▶</div>Видео</a>
-<a class="tile" href="https://yandex.ru/maps"><div class="circle">⌖</div>Карты</a>
-<a class="tile" href="https://music.yandex.ru"><div class="circle">♫</div>Музыка</a>
-</div><div class="hint">Введите запрос или адрес сайта, чтобы перейти на страницу</div></main>
+:root{color-scheme:light;--ink:#24272d;--muted:#737b87;--line:#e6e8ec;--panel:#ffffffee;--accent:#fc3f1d}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:Arial,"Segoe UI",sans-serif;color:var(--ink)}
+body{min-height:100vh;background:radial-gradient(ellipse at 18% 12%,#fff 0,transparent 36%),linear-gradient(135deg,#e6edf6 0%,#f1f1f4 52%,#e3eaf2 100%);padding:24px 34px 50px;transition:background .2s}
+body[data-wall="blue"]{background:linear-gradient(135deg,#d8e9fa,#e7eaf4 55%,#cddff0)}
+body[data-wall="warm"]{background:linear-gradient(135deg,#f4e4d9,#f4eee8 55%,#e9d8ce)}
+body[data-wall="dark"]{background:radial-gradient(ellipse at 50% 0,#35445c,#1c2635 70%);color:#f4f6fa;--muted:#c0c7d1;--line:#ffffff24;--panel:#263244eF}
+.topbar{max-width:1120px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;height:42px}
+.brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;letter-spacing:.1px}
+.brandmark{width:28px;height:28px;border-radius:9px;background:#fc3f1d;color:white;display:grid;place-items:center;font-size:19px;font-weight:700}
+.actions{display:flex;align-items:center;gap:8px}
+.iconbtn{border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:12px;width:38px;height:38px;cursor:pointer;font-size:17px}
+main{max-width:900px;margin:clamp(54px,10vh,105px) auto 0;text-align:center}
+.clock{font-size:48px;font-weight:600;letter-spacing:-2px;font-variant-numeric:tabular-nums}
+.date{font-size:15px;color:var(--muted);margin-top:5px;text-transform:capitalize}
+.searchwrap{max-width:760px;margin:30px auto 0}
+.search{height:60px;display:flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:19px;padding:6px 7px 6px 19px;box-shadow:0 10px 32px #29394b12}
+.searchicon{font-size:20px;color:var(--muted);margin-right:12px}
+input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:inherit;font-size:17px}
+input::placeholder{color:#89919c}
+.submit{height:46px;border:0;border-radius:14px;background:var(--accent);color:white;padding:0 25px;font-size:15px;font-weight:600;cursor:pointer}
+.tiles{display:flex;justify-content:center;gap:17px;flex-wrap:wrap;margin:38px auto 0;max-width:720px}
+.tile{width:94px;color:inherit;text-decoration:none;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:9px}
+.tileicon{width:58px;height:58px;border-radius:19px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-size:23px;box-shadow:0 5px 17px #29394b0c}
+.tile:hover .tileicon{transform:translateY(-2px);box-shadow:0 8px 22px #29394b18}
+.tileicon{transition:transform .15s,box-shadow .15s}
+.section{max-width:760px;margin:48px auto 0;text-align:left}
+.sectionhead{font-size:14px;font-weight:600;color:var(--muted);margin:0 0 12px 4px}
+.info{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:17px 19px;color:var(--muted);font-size:13px;line-height:1.5}
+.panel{display:none;position:fixed;right:34px;top:74px;width:245px;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 36px #18283b25;text-align:left;z-index:5}
+.panel.open{display:block}.panel strong{font-size:14px}.panel label{display:block;font-size:13px;margin-top:14px;color:var(--muted)}
+select{width:100%;margin-top:7px;padding:9px;border:1px solid var(--line);border-radius:9px;background:transparent;color:inherit}
+@media(max-width:600px){body{padding:16px}.clock{font-size:40px}.search{height:56px}.submit{padding:0 16px}.tiles{gap:10px}.tile{width:78px}.tileicon{width:52px;height:52px}.panel{right:16px}}
+</style></head>
+<body>
+<header class="topbar"><div class="brand"><span class="brandmark">Я</span><span>YandexRust</span></div>
+<div class="actions"><button class="iconbtn" id="settings" aria-label="Настроить страницу" title="Настроить страницу">⚙</button></div></header>
+<main>
+<div class="clock" id="clock">--:--</div><div class="date" id="date"></div>
+<div class="searchwrap"><form class="search" id="search"><span class="searchicon">⌕</span><input id="q" autocomplete="off" placeholder="Найдите что угодно или введите адрес"><button class="submit">Найти</button></form></div>
+<nav class="tiles" aria-label="Быстрые ссылки">
+<a class="tile" href="https://ya.ru"><span class="tileicon" style="color:#fc3f1d;font-weight:700">Я</span><span>Яндекс</span></a>
+<a class="tile" href="https://mail.yandex.ru"><span class="tileicon">✉</span><span>Почта</span></a>
+<a class="tile" href="https://yandex.ru/video"><span class="tileicon">▶</span><span>Видео</span></a>
+<a class="tile" href="https://yandex.ru/maps"><span class="tileicon">⌖</span><span>Карты</span></a>
+<a class="tile" href="https://music.yandex.ru"><span class="tileicon">♫</span><span>Музыка</span></a>
+<a class="tile" href="https://translate.yandex.ru"><span class="tileicon">文</span><span>Переводчик</span></a>
+</nav>
+<section class="section"><div class="sectionhead">Быстрый доступ</div><div class="info">Открывайте нужные сайты через Табло или используйте умную строку для поиска. Эта страница встроена в браузер и не загружает внешний сайт при запуске.</div></section>
+</main>
+<aside class="panel" id="panel"><strong>Настроить новую вкладку</strong><label for="wall">Фон страницы</label><select id="wall"><option value="default">Светлый</option><option value="blue">Голубой</option><option value="warm">Тёплый</option><option value="dark">Тёмный</option></select></aside>
 <script>
-document.getElementById('search').addEventListener('submit',function(e){e.preventDefault();let q=document.getElementById('q').value.trim();if(!q)return;let u=/^(https?:\/\/|localhost|[\w-]+\.[a-z]{2,})/i.test(q)?(q.includes('://')?q:'https://'+q):'https://yandex.ru/search/?text='+encodeURIComponent(q);location.href=u;});
+const clock=document.getElementById('clock'),date=document.getElementById('date');
+function tick(){const n=new Date();clock.textContent=n.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});date.textContent=n.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});}
+tick();setInterval(tick,15000);
+document.getElementById('search').addEventListener('submit',function(e){e.preventDefault();const q=document.getElementById('q').value.trim();if(!q)return;const isUrl=/^(https?:\/\/|localhost|[\w-]+\.[a-z]{2,})/i.test(q);const target=isUrl?(q.includes('://')?q:'https://'+q):'https://yandex.ru/search/?text='+encodeURIComponent(q);location.href=target;});
+const panel=document.getElementById('panel'),wall=document.getElementById('wall');
+document.getElementById('settings').addEventListener('click',()=>panel.classList.toggle('open'));
+wall.addEventListener('change',()=>{document.body.dataset.wall=wall.value==='default'?'':wall.value;try{localStorage.setItem('yr-wall',wall.value)}catch(_){}});
+try{const saved=localStorage.getItem('yr-wall');if(saved){wall.value=saved;document.body.dataset.wall=saved==='default'?'':saved}}catch(_){}
+document.addEventListener('click',e=>{if(!panel.contains(e.target)&&e.target.id!=='settings')panel.classList.remove('open')});
 </script></body></html>"#;
 
 fn home_url() -> Result<Url, url::ParseError> {
