@@ -11,6 +11,7 @@ use winit::{
     dpi::LogicalSize,
     event::WindowEvent,
     event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
+    keyboard::{KeyCode, ModifiersState, PhysicalKey},
     window::{Window, WindowId},
 };
 use wry::{
@@ -106,7 +107,7 @@ enum BrowserEvent {
     Navigate(String), Open(String), Back, Forward, Reload, Home, NewTab,
     SwitchTab(usize), CloseTab(usize), CloseActive,
     PageLoaded(u64, String), TitleChanged(u64, String),
-    Bookmark, RemoveBookmark(usize), ShowPanel(String), ClearHistory, SetSearchEngine(String),
+    Bookmark, RemoveBookmark(usize), ShowPanel(String), ClearHistory, SetSearchEngine(String), FocusAddress,
 }
 
 struct Tab { id: u64, view: WebView, title: String, url: String }
@@ -119,11 +120,12 @@ struct BrowserApp {
     next_tab_id: u64,
     proxy: EventLoopProxy<BrowserEvent>,
     data: BrowserData,
+    modifiers: ModifiersState,
 }
 
 impl BrowserApp {
     fn new(proxy: EventLoopProxy<BrowserEvent>) -> Self {
-        Self { window: None, toolbar: None, tabs: Vec::new(), active: 0, next_tab_id: 1, proxy, data: Self::load_data() }
+        Self { window: None, toolbar: None, tabs: Vec::new(), active: 0, next_tab_id: 1, proxy, data: Self::load_data(), modifiers: ModifiersState::empty() }
     }
 
     fn data_path() -> PathBuf {
@@ -282,6 +284,7 @@ impl BrowserApp {
             BrowserEvent::ShowPanel(mode)=>self.render_panel(&mode),
             BrowserEvent::SetSearchEngine(engine)=>{if ["yandex","google","duckduckgo"].contains(&engine.as_str()){self.data.search_engine=engine;self.save_data();self.render_panel("settings");}},
             BrowserEvent::ClearHistory=>{self.data.history.clear();self.save_data();self.render_panel("history");},
+            BrowserEvent::FocusAddress=>{if let Some(toolbar)=&self.toolbar{let _=toolbar.evaluate_script("document.getElementById(\"address\").focus();");}},
         }
     }
 }
@@ -297,7 +300,7 @@ fn ipc_event(message:&str)->Option<BrowserEvent>{
     Some(match message {
         "back"=>BrowserEvent::Back,"forward"=>BrowserEvent::Forward,"reload"=>BrowserEvent::Reload,
         "home"=>BrowserEvent::Home,"newtab"=>BrowserEvent::NewTab,"closeactive"=>BrowserEvent::CloseActive,
-        "bookmark"=>BrowserEvent::Bookmark,"clearhistory"=>BrowserEvent::ClearHistory,
+        "bookmark"=>BrowserEvent::Bookmark,"clearhistory"=>BrowserEvent::ClearHistory,"focusaddress"=>BrowserEvent::FocusAddress,
         "panel"=>return None,_=>return None,
     })
 }
@@ -337,6 +340,15 @@ impl ApplicationHandler<BrowserEvent> for BrowserApp {
     fn window_event(&mut self,event_loop:&ActiveEventLoop,_id:WindowId,event:WindowEvent){
         match event {
             WindowEvent::CloseRequested=>{self.save_data();event_loop.exit();}
+            WindowEvent::ModifiersChanged(modifiers)=>{self.modifiers=modifiers.state();}
+            WindowEvent::KeyboardInput{event,..} if event.state==ElementState::Pressed && self.modifiers.contains(ModifiersState::CONTROL)=>{
+                match event.physical_key {
+                    PhysicalKey::Code(KeyCode::KeyL)=>{if let Some(toolbar)=&self.toolbar{let _=toolbar.evaluate_script("document.getElementById(\"address\").focus();");}}
+                    PhysicalKey::Code(KeyCode::KeyT)=>{let _=self.proxy.send_event(BrowserEvent::NewTab);}
+                    PhysicalKey::Code(KeyCode::KeyW)=>{let _=self.proxy.send_event(BrowserEvent::CloseActive);}
+                    _=>{}
+                }
+            }
             WindowEvent::Resized(size)=>{
                 if let Some(window)=&self.window{
                     let scale=window.scale_factor();let width=size.width as f64/scale;
