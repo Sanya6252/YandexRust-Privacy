@@ -3,7 +3,7 @@
 
 use std::{
     backtrace::Backtrace,
-    cell::RefCell,
+    cell::{Cell, RefCell},
     error::Error,
     fs::{self, OpenOptions},
     io::Write,
@@ -108,7 +108,10 @@ fn home_url() -> Result<Url, url::ParseError> {
 fn percent_encode(bytes: &[u8]) -> String {
     let mut result = String::with_capacity(bytes.len() * 3);
     for &byte in bytes {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'();,/?@&=+$".contains(&byte) {
+        // Keep only RFC 3986 unreserved bytes. Reserved URL characters such as
+        // '?' and '#' must be escaped inside a data: URL or they can terminate
+        // the payload and turn the remainder into query/fragment data.
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
             result.push(byte as char);
         } else {
             result.push_str(&format!("%{byte:02X}"));
@@ -164,6 +167,7 @@ struct AppState {
     servo: Servo,
     rendering_context: Rc<WindowRenderingContext>,
     webviews: RefCell<Vec<WebView>>,
+    first_frame_logged: Cell<bool>,
 }
 
 impl servo::WebViewDelegate for AppState {
@@ -253,6 +257,7 @@ impl ApplicationHandler<WakerEvent> for App {
                 servo,
                 rendering_context: context,
                 webviews: RefCell::new(Vec::new()),
+                first_frame_logged: Cell::new(false),
             });
 
             // Browser startup is the local new-tab page. A URL is opened only when
@@ -302,8 +307,17 @@ impl ApplicationHandler<WakerEvent> for App {
             WindowEvent::RedrawRequested => {
                 if let Self::Running(state) = self {
                     if let Some(view) = state.webviews.borrow().last() {
-                        view.paint();
-                        state.rendering_context.present();
+                        if !state.first_frame_logged.get() {
+                            log_line("First redraw: entering WebView::paint");
+                            view.paint();
+                            log_line("First WebView::paint completed; presenting frame");
+                            state.rendering_context.present();
+                            log_line("First frame presented successfully");
+                            state.first_frame_logged.set(true);
+                        } else {
+                            view.paint();
+                            state.rendering_context.present();
+                        }
                     }
                 }
             }
