@@ -217,8 +217,8 @@ impl Waker {
     }
 }
 
-impl servo_embedder_traits::EventLoopWaker for Waker {
-    fn clone_box(&self) -> Box<dyn servo_embedder_traits::EventLoopWaker> {
+impl embedder_traits::EventLoopWaker for Waker {
+    fn clone_box(&self) -> Box<dyn embedder_traits::EventLoopWaker> {
         Box::new(Self(self.0.clone()))
     }
 
