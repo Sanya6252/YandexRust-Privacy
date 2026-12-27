@@ -175,7 +175,7 @@ impl BrowserApp {
 
     fn render_panel(&self, mode: &str) {
         if let Some(toolbar)=&self.toolbar {
-            let mut data=serde_json::json!({"mode":mode,"bookmarks":[],"history":[]});
+            let mut data=serde_json::json!({"mode":mode,"bookmarks":[],"history":[],"search_engine":self.data.search_engine});
             if mode=="bookmarks" {
                 data["bookmarks"]=serde_json::to_value(&self.data.bookmarks).unwrap_or_default();
             } else if mode=="history" {
