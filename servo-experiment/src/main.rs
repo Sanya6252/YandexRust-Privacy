@@ -1,5 +1,4 @@
-// Servo engine integration probe. Based on Servo's official winit_minimal example.
-// MPL-2.0; upstream: https://github.com/servo/servo/blob/main/components/servo/examples/winit_minimal.rs
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use std::{
     backtrace::Backtrace,
