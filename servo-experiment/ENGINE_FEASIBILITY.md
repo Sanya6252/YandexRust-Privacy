@@ -58,3 +58,21 @@ For fair comparison, close other browsers and background applications and record
 ## Current conclusion
 
 Servo is technically integrated far enough to compile and package a Windows test installer. Whether it is suitable as the final engine is **not yet established**. The next decisive evidence must come from running the installer on the target PC and comparing real memory, startup, stability, and website compatibility.
+
+## Public technical references checked
+
+- Servo Book: https://doc.servo.org/ — Servo supports 64-bit Windows, but the project states that making Servo consumable as a webview library is still ongoing. It currently points embedders toward its own shell/demo and community integrations. This reinforces that the present branch is an experiment, not a finished browser framework.
+- Servo 0.9 API: https://doc.servo.org/servo/ — documents the `ServoBuilder`, `WebView`, and event-loop integration model used by this probe.
+- CEF overview: https://chromiumembedded.github.io/cef/general_usage.html — CEF is specifically intended to embed Chromium in third-party applications and provides stable APIs and binary distributions.
+- CEF architecture: https://chromiumembedded.github.io/cef/architecture.html — confirms its Chromium/Blink/V8 foundation and multi-process browser architecture.
+- CEF build branches: https://chromiumembedded.github.io/cef/branches_and_building.html — CEF tracks Chromium branches and has its own build/deployment requirements.
+- Chromium Blink overview: https://developer.chrome.com/docs/web-platform/blink — describes Blink's role in rendering and its use of V8 for JavaScript.
+
+## Research conclusion
+
+There are two credible paths to test, not one:
+
+1. Continue the existing Servo proof-of-concept. This best preserves the Rust-first goal, but its embedding maturity and website compatibility are risks.
+2. Build a separate CEF proof-of-concept. CEF is designed for embedding Chromium and is a more direct route to Chromium compatibility, but adds a C++ integration boundary, a sizeable runtime distribution, and ongoing Chromium security-update work.
+
+Neither path can be called lighter without measurements. CEF is not the same as the proprietary Yandex Browser build; it provides Chromium, not Yandex's private modifications and services. Do not replace the current branch or main branch based on documentation alone.
