@@ -68,14 +68,14 @@ function renderTabs(items,active){
  const plus=document.createElement('button');plus.className='plus';plus.title='Новая вкладка';plus.textContent='+';plus.onclick=()=>send('newtab');root.appendChild(plus);
 }
 function setAddress(value){document.getElementById('address').value=value||''}
-function togglePanel(){document.getElementById('panel').classList.toggle('open');send('panel')}
+function togglePanel(){document.getElementById('panel').classList.toggle('open');send('show:menu')}
 function renderPanel(data){
  const p=document.getElementById('panel');p.innerHTML='';
  const head=document.createElement('div');head.className='panelhead';head.textContent='ЯRust — меню';p.appendChild(head);
  const actions=[['Новая вкладка','newtab'],['Добавить текущую страницу в закладки','bookmark'],['Закладки','show:bookmarks'],['История','show:history'],['Очистить историю','clearhistory'],['Настройки','show:settings']];
  actions.forEach(([label,cmd])=>{const b=document.createElement('button');b.className='item';b.textContent=label;b.onclick=()=>{send(cmd);p.classList.remove('open')};p.appendChild(b)});
  const sep=document.createElement('div');sep.className='sep';p.appendChild(sep);
- const title=document.createElement('div');title.className='panelhead';title.textContent=data.mode==='history'?'Недавняя история':data.mode==='bookmarks'?'Закладки':'Состояние';p.appendChild(title);
+ const title=document.createElement('div');title.className='panelhead';title.textContent=data.mode==='history'?'Недавняя история':data.mode==='bookmarks'?'Закладки':'Меню';p.appendChild(title);
  const list=data.mode==='history'?data.history:data.mode==='bookmarks'?data.bookmarks:[];
  if(list.length===0){const empty=document.createElement('div');empty.className='muted';empty.textContent='Здесь пока пусто';p.appendChild(empty)}
  list.forEach(item=>{const b=document.createElement('button');b.className='item';b.textContent=item.title||item.url;b.title=item.url;b.onclick=()=>send('open:'+encodeURIComponent(item.url));p.appendChild(b)});
@@ -99,24 +99,25 @@ struct BrowserData {
 enum BrowserEvent {
     Navigate(String), Open(String), Back, Forward, Reload, Home, NewTab,
     SwitchTab(usize), CloseTab(usize), CloseActive,
-    PageLoaded(usize, String), TitleChanged(usize, String),
+    PageLoaded(u64, String), TitleChanged(u64, String),
     Bookmark, ShowPanel(String), ClearHistory,
 }
 
-struct Tab { view: WebView, title: String, url: String }
+struct Tab { id: u64, view: WebView, title: String, url: String }
 
 struct BrowserApp {
     window: Option<Window>,
     toolbar: Option<WebView>,
     tabs: Vec<Tab>,
     active: usize,
+    next_tab_id: u64,
     proxy: EventLoopProxy<BrowserEvent>,
     data: BrowserData,
 }
 
 impl BrowserApp {
     fn new(proxy: EventLoopProxy<BrowserEvent>) -> Self {
-        Self { window: None, toolbar: None, tabs: Vec::new(), active: 0, proxy, data: Self::load_data() }
+        Self { window: None, toolbar: None, tabs: Vec::new(), active: 0, next_tab_id: 1, proxy, data: Self::load_data() }
     }
 
     fn data_path() -> PathBuf {
@@ -187,7 +188,7 @@ impl BrowserApp {
         if self.tabs.len()>=MAX_TABS { self.render_panel("settings"); return; }
         let Some(window)=self.window.as_ref() else{return};
         let (width,height)=self.dimensions();
-        let index=self.tabs.len();
+        let index=self.next_tab_id; self.next_tab_id+=1;
         let proxy_load=self.proxy.clone();
         let proxy_title=self.proxy.clone();
         let builder=WebViewBuilder::new()
@@ -199,7 +200,7 @@ impl BrowserApp {
             .with_document_title_changed_handler(move |title| { let _=proxy_title.send_event(BrowserEvent::TitleChanged(index,title)); });
         match builder.build_as_child(window) {
             Ok(view)=>{
-                self.tabs.push(Tab{view,title:"Загрузка…".into(),url:url.into()});
+                self.tabs.push(Tab{id:index,view,title:"Загрузка…".into(),url:url.into()});
                 self.active=self.tabs.len()-1; self.layout_tabs(); self.render_tabs(); self.save_data();
             }
             Err(error)=>{eprintln!("Не удалось создать вкладку WebView2: {error}");event_loop.exit();}
@@ -259,8 +260,8 @@ impl BrowserApp {
             BrowserEvent::SwitchTab(i)=>if i<self.tabs.len(){self.active=i;self.layout_tabs();self.render_tabs();self.save_data();},
             BrowserEvent::CloseTab(i)=>self.close_tab(i),
             BrowserEvent::CloseActive=>self.close_tab(self.active),
-            BrowserEvent::PageLoaded(i,url)=>{self.add_history(i,url);self.render_tabs();},
-            BrowserEvent::TitleChanged(i,title)=>{if let Some(t)=self.tabs.get_mut(i){t.title=title;}self.render_tabs();},
+            BrowserEvent::PageLoaded(id,url)=>{if let Some(i)=self.tabs.iter().position(|t|t.id==id){self.add_history(i,url);self.render_tabs();}},
+            BrowserEvent::TitleChanged(id,title)=>{if let Some(i)=self.tabs.iter().position(|t|t.id==id){if let Some(t)=self.tabs.get_mut(i){t.title=title.clone();}self.render_tabs();}},
             BrowserEvent::Bookmark=>self.bookmark_current(),
             BrowserEvent::ShowPanel(mode)=>self.render_panel(&mode),
             BrowserEvent::ClearHistory=>{self.data.history.clear();self.save_data();self.render_panel("history");},
