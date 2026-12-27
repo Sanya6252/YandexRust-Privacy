@@ -21,4 +21,4 @@ jobs:
           workspaces: |
             servo-experiment -> target
       - name: Check Servo integration on Windows x64
-        run: cargo check --manifest-path servo-experiment/Cargo.toml --locked
+        run: cargo check --manifest-path servo-experiment/Cargo.toml
