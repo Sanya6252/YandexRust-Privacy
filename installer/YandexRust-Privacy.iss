@@ -2,7 +2,7 @@
 [Setup]
 AppId={{B1A4D9C2-6F31-4A8B-9D52-1E7A6C3F9021}
 AppName=YandexRust Privacy
-AppVersion=0.1.0
+AppVersion=0.2.0
 AppPublisher=YandexRust Privacy Project
 DefaultDirName={autopf}\YandexRust Privacy
 DefaultGroupName=YandexRust Privacy
