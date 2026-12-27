@@ -20,11 +20,19 @@ jobs:
         uses: Swatinem/rust-cache@v2
       - name: Build release
         run: cargo build --release
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build graphical installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\YandexRust-Privacy.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare release files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item target/release/yandexrust-privacy.exe dist/YandexRust-Privacy-Windows-x64.exe
+          Copy-Item installer/YandexRust-Privacy-Setup-x64.exe dist/
           Copy-Item README.md dist/
           Compress-Archive -Path dist/* -DestinationPath YandexRust-Privacy-Windows-x64.zip
       - name: Upload build artifact
@@ -44,7 +52,9 @@ jobs:
 
             Это пока не полноценный браузер: сайты открываются во внешнем браузере Windows. Встроенный веб-движок и реальная блокировка трекеров ещё не подключены.
 
-            Скачайте EXE-файл и запустите его в Windows 10/11 x64.
-          files: dist/YandexRust-Privacy-Windows-x64.exe
+            Для обычной установки скачайте YandexRust-Privacy-Setup-x64.exe и следуйте окну мастера установки. Отдельный portable EXE также приложен.
+          files: |
+            dist/YandexRust-Privacy-Setup-x64.exe
+            dist/YandexRust-Privacy-Windows-x64.exe
           fail_on_unmatched_files: true
           make_latest: true
