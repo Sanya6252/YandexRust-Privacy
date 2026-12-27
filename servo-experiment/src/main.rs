@@ -6,7 +6,7 @@ use std::{cell::RefCell, error::Error, rc::Rc};
 use euclid::Scale;
 use servo::{
     InputEvent, Modifiers, Servo, ServoBuilder, WebView, WebViewBuilder,
-    WheelDelta, WheelEvent, WheelMode, WindowRenderingContext,
+    WheelDelta, WheelEvent, WheelMode, RenderingContext, WindowRenderingContext,
 };
 use tracing::warn;
 use url::Url;
