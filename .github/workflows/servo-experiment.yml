@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  check-windows:
+  build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,5 +20,12 @@ jobs:
         with:
           workspaces: |
             servo-experiment -> target
-      - name: Check Servo integration on Windows x64
-        run: cargo check --manifest-path servo-experiment/Cargo.toml
+      - name: Build Servo executable for Windows x64
+        run: cargo build --manifest-path servo-experiment/Cargo.toml --release
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: servo-engine-probe-windows-x64
+          path: servo-experiment/target/release/servo-engine-probe.exe
+          if-no-files-found: error
+          retention-days: 14
