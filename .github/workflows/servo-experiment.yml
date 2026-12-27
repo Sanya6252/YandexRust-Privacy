@@ -1,0 +1,24 @@
+name: Servo engine experiment (Windows)
+on:
+  push:
+    branches: [servo-engine-experiment]
+    paths:
+      - "servo-experiment/**"
+      - ".github/workflows/servo-experiment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            servo-experiment -> target
+      - name: Check Servo integration on Windows x64
+        run: cargo check --manifest-path servo-experiment/Cargo.toml --locked
