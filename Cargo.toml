@@ -2,10 +2,9 @@
 name = "yandexrust-privacy"
 version = "0.2.0"
 edition = "2021"
-description = "Lightweight privacy-focused browser shell prototype"
+description = "Independent lightweight Windows browser prototype using WebView2"
 license = "MIT"
 
 [dependencies]
-fltk = { version = "1.4", features = ["fltk-bundled"] }
-webbrowser = "1"
-urlencoding = "2"
+winit = "0.30"
+wry = "0.58"
