@@ -96,13 +96,17 @@ struct BrowserData {
     history: Vec<Entry>,
     session_urls: Vec<String>,
     active_index: usize,
+    #[serde(default = "default_search_engine")]
+    search_engine: String,
 }
+
+fn default_search_engine() -> String { "yandex".into() }
 
 enum BrowserEvent {
     Navigate(String), Open(String), Back, Forward, Reload, Home, NewTab,
     SwitchTab(usize), CloseTab(usize), CloseActive,
     PageLoaded(u64, String), TitleChanged(u64, String),
-    Bookmark, RemoveBookmark(usize), ShowPanel(String), ClearHistory,
+    Bookmark, RemoveBookmark(usize), ShowPanel(String), ClearHistory, SetSearchEngine(String),
 }
 
 struct Tab { id: u64, view: WebView, title: String, url: String }
@@ -225,7 +229,7 @@ impl BrowserApp {
         let input=value.trim(); if input.is_empty(){return}
         let url=if input.starts_with("https://")||input.starts_with("http://"){input.to_string()}
         else if input.contains('.')&&!input.contains(' '){format!("https://{input}")}
-        else{format!("https://yandex.ru/search/?text={}",percent_encode(input))};
+        else { let base=match self.data.search_engine.as_str(){"google"=>"https://www.google.com/search?q=","duckduckgo"=>"https://duckduckgo.com/?q=",_=>"https://yandex.ru/search/?text="}; format!("{base}{}",percent_encode(input)) };
         if let Some(tab)=self.tabs.get(self.active){let _=tab.view.load_url(&url);}
     }
 
@@ -279,6 +283,7 @@ impl BrowserApp {
             BrowserEvent::Bookmark=>self.bookmark_current(),
             BrowserEvent::RemoveBookmark(i)=>{if i<self.data.bookmarks.len(){self.data.bookmarks.remove(i);self.save_data();self.render_panel("bookmarks");}},
             BrowserEvent::ShowPanel(mode)=>self.render_panel(&mode),
+            BrowserEvent::SetSearchEngine(engine)=>{if ["yandex","google","duckduckgo"].contains(&engine.as_str()){self.data.search_engine=engine;self.save_data();self.render_panel("settings");}},
             BrowserEvent::ClearHistory=>{self.data.history.clear();self.save_data();self.render_panel("history");},
         }
     }
@@ -291,6 +296,7 @@ fn ipc_event(message:&str)->Option<BrowserEvent>{
     if let Some(v)=message.strip_prefix("close:"){return v.parse().ok().map(BrowserEvent::CloseTab)}
     if let Some(v)=message.strip_prefix("unbookmark:"){return v.parse().ok().map(BrowserEvent::RemoveBookmark)}
     if let Some(v)=message.strip_prefix("show:"){return Some(BrowserEvent::ShowPanel(v.into()))}
+    if let Some(v)=message.strip_prefix("searchengine:"){return Some(BrowserEvent::SetSearchEngine(v.into()))}
     Some(match message {
         "back"=>BrowserEvent::Back,"forward"=>BrowserEvent::Forward,"reload"=>BrowserEvent::Reload,
         "home"=>BrowserEvent::Home,"newtab"=>BrowserEvent::NewTab,"closeactive"=>BrowserEvent::CloseActive,
