@@ -19,6 +19,53 @@ use winit::{
     window::Window,
 };
 
+const HOME_HTML: &str = r#"<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Новая вкладка</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:Arial, sans-serif;color:#202124}
+body{min-height:100vh;background:linear-gradient(135deg,#dce8f8 0%,#e9e9f2 45%,#dce4ef 100%);padding:7vh 7vw}
+.top{display:flex;justify-content:flex-end;gap:12px;color:#4b5563;font-size:14px}
+main{max-width:850px;margin:12vh auto 0;text-align:center}
+.logo{font-size:58px;font-weight:700;letter-spacing:-3px;color:#fc3f1d;margin-bottom:32px}
+.search{display:flex;background:#fff;border-radius:18px;padding:8px;box-shadow:0 8px 30px #24364b20}
+input{flex:1;min-width:0;border:0;outline:0;padding:16px 18px;font-size:18px;background:transparent}
+button{border:0;border-radius:13px;background:#fc3f1d;color:white;padding:0 26px;font-size:16px;cursor:pointer}
+.tiles{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;margin:44px auto}
+.tile{width:105px;color:#303846;text-decoration:none;font-size:14px}
+.circle{width:58px;height:58px;border-radius:19px;background:#ffffffc9;margin:0 auto 10px;display:grid;place-items:center;font-size:24px;box-shadow:0 4px 16px #24364b12}
+.hint{color:#697586;font-size:14px;margin-top:30px}
+@media(max-width:600px){body{padding:24px}main{margin-top:15vh}.logo{font-size:44px}}
+</style></head><body><div class="top"><span>Новая вкладка</span></div>
+<main><div class="logo">Я</div><form class="search" id="search"><input id="q" autofocus placeholder="Найдите что угодно или введите адрес"><button>Найти</button></form>
+<div class="tiles">
+<a class="tile" href="https://ya.ru"><div class="circle">Я</div>Яндекс</a>
+<a class="tile" href="https://mail.yandex.ru"><div class="circle">✉</div>Почта</a>
+<a class="tile" href="https://yandex.ru/video"><div class="circle">▶</div>Видео</a>
+<a class="tile" href="https://yandex.ru/maps"><div class="circle">⌖</div>Карты</a>
+<a class="tile" href="https://music.yandex.ru"><div class="circle">♫</div>Музыка</a>
+</div><div class="hint">Введите запрос или адрес сайта, чтобы перейти на страницу</div></main>
+<script>
+document.getElementById('search').addEventListener('submit',function(e){e.preventDefault();let q=document.getElementById('q').value.trim();if(!q)return;let u=/^(https?:\/\/|localhost|[\w-]+\.[a-z]{2,})/i.test(q)?(q.includes('://')?q:'https://'+q):'https://yandex.ru/search/?text='+encodeURIComponent(q);location.href=u;});
+</script></body></html>"#;
+
+fn home_url() -> Result<Url, url::ParseError> {
+    let encoded = percent_encode(HOME_HTML.as_bytes());
+    Url::parse(&format!("data:text/html;charset=utf-8,{encoded}"))
+}
+
+fn percent_encode(bytes: &[u8]) -> String {
+    let mut result = String::with_capacity(bytes.len() * 3);
+    for &byte in bytes {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'();,/?:@&=+$#".contains(&byte) {
+            result.push(byte as char);
+        } else {
+            result.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    result
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
@@ -59,7 +106,7 @@ impl ApplicationHandler<WakerEvent> for App {
         if let Self::Initial(waker) = self {
             let display = event_loop.display_handle().expect("display handle");
             let window = event_loop
-                .create_window(Window::default_attributes().with_title("Servo engine probe"))
+                .create_window(Window::default_attributes().with_title("YandexRust Privacy"))
                 .expect("window");
             let handle = window.window_handle().expect("window handle");
             let context = Rc::new(
@@ -80,10 +127,13 @@ impl ApplicationHandler<WakerEvent> for App {
                 webviews: RefCell::new(Vec::new()),
             });
 
-            let initial_url = std::env::args()
-                .nth(1)
-                .unwrap_or_else(|| "https://example.com/".to_owned());
-            match Url::parse(&initial_url) {
+            // Browser startup is the local new-tab page. A URL is opened only when
+            // explicitly supplied for development/testing.
+            let initial_url = match std::env::args().nth(1) {
+                Some(value) => Url::parse(&value),
+                None => home_url(),
+            };
+            match initial_url {
                 Ok(url) => {
                     let view = WebViewBuilder::new(&state.servo, state.rendering_context.clone())
                         .url(url)
@@ -94,7 +144,7 @@ impl ApplicationHandler<WakerEvent> for App {
                     *self = Self::Running(state);
                 }
                 Err(error) => {
-                    eprintln!("Invalid URL: {error}");
+                    eprintln!("Invalid initial URL: {error}");
                     event_loop.exit();
                 }
             }
