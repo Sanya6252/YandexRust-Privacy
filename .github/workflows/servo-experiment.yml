@@ -22,10 +22,25 @@ jobs:
             servo-experiment -> target
       - name: Build Servo executable for Windows x64
         run: cargo build --manifest-path servo-experiment/Cargo.toml --release
-      - name: Upload Windows executable
+      - name: Download Microsoft Visual C++ runtime
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://aka.ms/vc14/vc_redist.x64.exe" -OutFile "servo-experiment/vc_redist.x64.exe"
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build graphical Windows installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found: $compiler" }
+          & $compiler "/DRepoRoot=${{ github.workspace }}" "servo-experiment/installer/servo-test.iss"
+          if (!(Test-Path "servo-experiment/output/YandexRust-Privacy-Servo-Test-Setup-x64.exe")) {
+            throw "Setup.exe was not created"
+          }
+      - name: Upload Windows test installer
         uses: actions/upload-artifact@v4
         with:
-          name: servo-engine-probe-windows-x64
-          path: servo-experiment/target/release/servo-engine-probe.exe
+          name: YandexRust-Privacy-Servo-Test-Setup-x64
+          path: servo-experiment/output/YandexRust-Privacy-Servo-Test-Setup-x64.exe
           if-no-files-found: error
           retention-days: 14
