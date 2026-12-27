@@ -98,7 +98,8 @@ impl eframe::App for BrowserApp {
             ui.horizontal_wrapped(|ui| {
                 let mut close_index = None;
                 for (i, tab) in self.tabs.iter().enumerate() {
-                    let text = if tab.title.len() > 19 { format!("{}…", &tab.title[..19]) } else { tab.title.clone() };
+                    let short_title: String = tab.title.chars().take(19).collect();
+                    let text = if tab.title.chars().count() > 19 { format!("{short_title}…") } else { tab.title.clone() };
                     let response = ui.selectable_label(i == self.active_tab, format!("{}  {}", if i == self.active_tab { "●" } else { "○" }, text));
                     if response.clicked() {
                         self.active_tab = i;
@@ -192,8 +193,9 @@ impl eframe::App for BrowserApp {
                 ui.heading("История");
                 ui.separator();
                 if self.history.is_empty() { ui.label("Здесь будут отображаться открытые адреса."); }
-                for url in self.history.iter().rev().take(30) {
-                    if ui.selectable_label(false, url).clicked() { self.address = url.clone(); self.navigate(); }
+                let recent: Vec<String> = self.history.iter().rev().take(30).cloned().collect();
+                for url in recent {
+                    if ui.selectable_label(false, &url).clicked() { self.address = url; self.navigate(); }
                 }
             } else {
                 ui.vertical_centered(|ui| {
