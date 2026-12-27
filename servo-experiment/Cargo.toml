@@ -1,0 +1,19 @@
+[package]
+name = "servo-engine-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "servo-engine-probe"
+path = "src/main.rs"
+
+[dependencies]
+servo = "0.9.0"
+servo-embedder-traits = "0.9.0"
+winit = "0.30.13"
+euclid = "0.22"
+url = "2.5"
+tracing = "0.1"
+webrender_api = "0.70"
+rustls = { version = "0.23", features = ["aws_lc_rs"] }
