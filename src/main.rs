@@ -4,16 +4,14 @@ struct BrowserPrototype {
     address: String,
     status: String,
     dark_mode: bool,
-    tracker_blocking: bool,
 }
 
 impl Default for BrowserPrototype {
     fn default() -> Self {
         Self {
             address: String::new(),
-            status: "Приватность: прототип не отправляет историю разработчику.".into(),
+            status: "Готов к работе. Введите адрес сайта или поисковый запрос.".into(),
             dark_mode: false,
-            tracker_blocking: true,
         }
     }
 }
@@ -21,72 +19,134 @@ impl Default for BrowserPrototype {
 impl BrowserPrototype {
     fn navigate(&mut self) {
         let input = self.address.trim();
-        if input.is_empty() { return; }
-        let url = if input.contains(' ') || (!input.contains('.') && !input.starts_with("http")) {
-            format!("https://yandex.ru/search/?text={}", input.replace(' ', "+"))
-        } else if input.starts_with("http://") || input.starts_with("https://") {
+        if input.is_empty() {
+            self.status = "Сначала введите адрес или поисковый запрос.".into();
+            return;
+        }
+
+        let url = if input.starts_with("https://") || input.starts_with("http://") {
             input.to_owned()
-        } else {
+        } else if input.contains('.') && !input.contains(' ') {
             format!("https://{input}")
+        } else {
+            format!("https://yandex.ru/search/?text={}", urlencoding::encode(input))
         };
+
         match webbrowser::open(&url) {
-            Ok(_) => self.status = "Открыто во внешнем браузере Windows. Встроенный движок ещё не подключён.".into(),
+            Ok(_) => self.status = "Ссылка передана внешнему браузеру Windows. Встроенный веб-движок ещё не подключён.".into(),
             Err(err) => self.status = format!("Не удалось открыть ссылку: {err}"),
         }
+    }
+
+    fn open_url(&mut self, url: &str) {
+        self.address = url.to_owned();
+        self.navigate();
     }
 }
 
 impl eframe::App for BrowserPrototype {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        ctx.set_visuals(if self.dark_mode { egui::Visuals::dark() } else { egui::Visuals::light() });
-        egui::TopBottomPanel::top("top").show(ctx, |ui| {
+        ctx.set_visuals(if self.dark_mode {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
+        });
+
+        egui::TopBottomPanel::top("browser_toolbar").show(ctx, |ui| {
+            ui.add_space(5.0);
             ui.horizontal(|ui| {
                 ui.heading("ЯRust");
-                ui.label("Privacy");
+                ui.label(egui::RichText::new("PRIVACY").small().weak());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Новая вкладка").clicked() { self.address.clear(); }
+                    if ui.button("Новая вкладка").clicked() {
+                        self.address.clear();
+                        self.status = "Новая стартовая страница.".into();
+                    }
                 });
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let w = (ui.available_width() - 76.0).max(120.0);
-                let response = ui.add_sized([w, 38.0], egui::TextEdit::singleline(&mut self.address).hint_text("Адрес или поисковый запрос"));
-                if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { self.navigate(); }
-                if ui.add_sized([68.0, 38.0], egui::Button::new("Перейти")).clicked() { self.navigate(); }
+                let width = (ui.available_width() - 82.0).max(140.0);
+                let response = ui.add_sized(
+                    [width, 38.0],
+                    egui::TextEdit::singleline(&mut self.address)
+                        .hint_text("Введите адрес сайта или запрос в Яндексе"),
+                );
+                if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    self.navigate();
+                }
+                if ui.add_sized([74.0, 38.0], egui::Button::new("Перейти")).clicked() {
+                    self.navigate();
+                }
             });
+            ui.add_space(5.0);
         });
+
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical_centered(|ui| {
-                ui.add_space(38.0);
-                ui.heading("Добро пожаловать");
-                ui.label("Лёгкая оболочка браузера на Rust");
-                ui.add_space(20.0);
-                ui.horizontal_wrapped(|ui| {
-                    for (label, url) in [("Яндекс", "https://ya.ru"), ("Wikipedia", "https://ru.wikipedia.org"), ("GitHub", "https://github.com")] {
-                        if ui.add_sized([130.0, 54.0], egui::Button::new(label)).clicked() {
-                            self.address = url.into(); self.navigate();
-                        }
-                    }
+                ui.add_space(34.0);
+                ui.heading(egui::RichText::new("Добро пожаловать").size(28.0));
+                ui.label("Лёгкая независимая браузерная оболочка на Rust");
+                ui.add_space(22.0);
+
+                ui.group(|ui| {
+                    ui.set_min_width(420.0);
+                    ui.vertical_centered(|ui| {
+                        ui.label(egui::RichText::new("Быстрый доступ").strong());
+                        ui.add_space(8.0);
+                        ui.horizontal_wrapped(|ui| {
+                            for (label, url) in [
+                                ("Яндекс", "https://ya.ru"),
+                                ("Почта", "https://mail.yandex.ru"),
+                                ("Карты", "https://yandex.ru/maps"),
+                                ("Wikipedia", "https://ru.wikipedia.org"),
+                                ("GitHub", "https://github.com"),
+                            ] {
+                                if ui.add_sized([112.0, 42.0], egui::Button::new(label)).clicked() {
+                                    self.open_url(url);
+                                }
+                            }
+                        });
+                    });
                 });
             });
-            ui.add_space(34.0);
+
+            ui.add_space(26.0);
             ui.separator();
-            ui.heading("Приватность и производительность");
-            ui.checkbox(&mut self.tracker_blocking, "Блокировка трекеров (элемент интерфейса; фильтр ещё не подключён)");
-            ui.checkbox(&mut self.dark_mode, "Тёмная тема");
-            ui.label("Без скрытой телеметрии в этом прототипе. Минимум фоновых задач.");
-            ui.add_space(10.0);
-            ui.label(&self.status);
+            ui.horizontal(|ui| {
+                ui.heading("Настройки");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.checkbox(&mut self.dark_mode, "Тёмная тема");
+                });
+            });
+            ui.label("Приватность: прототип не отправляет историю разработчику и не содержит встроенной телеметрии.");
+            ui.label("Защита от трекеров: пока не подключена; переключатель не показываем, чтобы не создавать ложное впечатление.");
             ui.add_space(12.0);
-            ui.label(egui::RichText::new("Важно: это ранний прототип. Сайты пока открываются во внешнем браузере, а не внутри окна.").small());
+            ui.label(egui::RichText::new(&self.status).color(ui.visuals().strong_text_color()));
+            ui.add_space(10.0);
+            ui.label(
+                egui::RichText::new(
+                    "Важно: сейчас сайты открываются во внешнем браузере Windows. Для полноценной работы внутри окна требуется отдельный веб-движок.",
+                )
+                .small()
+                .weak(),
+            );
         });
     }
 }
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("ЯRust Privacy").with_inner_size([900.0, 620.0]).with_min_inner_size([640.0, 440.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_title("ЯRust Privacy")
+            .with_inner_size([860.0, 580.0])
+            .with_min_inner_size([620.0, 420.0]),
         ..Default::default()
     };
-    eframe::run_native("ЯRust Privacy", options, Box::new(|_cc| Ok(Box::<BrowserPrototype>::default())))
+
+    eframe::run_native(
+        "ЯRust Privacy",
+        options,
+        Box::new(|_cc| Ok(Box::<BrowserPrototype>::default())),
+    )
 }
