@@ -132,7 +132,7 @@ impl BrowserApp {
     }
 
     fn load_data() -> BrowserData {
-        let mut data = fs::read(Self::data_path()).ok()
+        let mut data: BrowserData = fs::read(Self::data_path()).ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
         if data.search_engine.is_empty() { data.search_engine = default_search_engine(); }
