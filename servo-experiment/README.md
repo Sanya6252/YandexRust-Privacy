@@ -7,13 +7,21 @@ The existing `main` branch remains untouched until this probe builds and the bro
 
 - Creates a native Winit window.
 - Initializes Servo's `ServoBuilder` and `WindowRenderingContext`.
-- Creates a real Servo `WebView` and loads a URL (default: https://example.com/).
+- Creates a real Servo `WebView`.
+- Opens a local browser-style new-tab page on startup; no external website is loaded automatically.
+- The start page has a search/address field and shortcut tiles. A site opens only after a user action.
 - Runs Servo's event loop and paints frames.
 - Forwards mouse-wheel input and window resizing.
 
 ## Build and run
 
 Requires a current stable Rust toolchain (Servo 0.9 requires Rust 1.88 or newer) and a Windows x64 development environment.
+
+```powershell
+cargo run --release --manifest-path servo-experiment/Cargo.toml
+```
+
+For engine testing only, an explicit URL can be supplied:
 
 ```powershell
 cargo run --release --manifest-path servo-experiment/Cargo.toml -- https://example.com/
