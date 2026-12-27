@@ -17,6 +17,8 @@ use wry::{
     dpi::{LogicalPosition, LogicalSize as WebLogicalSize},
     PageLoadEvent, Rect, WebView, WebViewBuilder,
 };
+#[cfg(target_os = "windows")]
+use wry::WebViewBuilderExtWindows;
 
 const TOOLBAR_HEIGHT: f64 = 112.0;
 const HOME_URL: &str = "https://ya.ru";
@@ -191,13 +193,25 @@ impl BrowserApp {
         let index=self.next_tab_id; self.next_tab_id+=1;
         let proxy_load=self.proxy.clone();
         let proxy_title=self.proxy.clone();
-        let builder=WebViewBuilder::new()
+        let mut builder=WebViewBuilder::new()
             .with_url(url)
             .with_bounds(Self::rect(0.0,TOOLBAR_HEIGHT,width,height-TOOLBAR_HEIGHT))
             .with_on_page_load_handler(move |event,url| {
                 if matches!(event,PageLoadEvent::Finished) { let _=proxy_load.send_event(BrowserEvent::PageLoaded(index,url)); }
             })
             .with_document_title_changed_handler(move |title| { let _=proxy_title.send_event(BrowserEvent::TitleChanged(index,title)); });
+        // Use one WebView2 profile for all tabs so cookies and sign-ins are shared.
+        // Enable the official WebView2 extension host; unpacked extensions are read
+        // from %APPDATA%\\YandexRustPrivacy\\Extensions.
+        #[cfg(target_os = "windows")]
+        {
+            let extensions_dir = Self::data_path().parent().unwrap().join("Extensions");
+            let _ = fs::create_dir_all(&extensions_dir);
+            builder = builder
+                .with_profile_name("Default")
+                .with_browser_extensions_enabled(true)
+                .with_extensions_path(extensions_dir);
+        }
         match builder.build_as_child(window) {
             Ok(view)=>{
                 self.tabs.push(Tab{id:index,view,title:"Загрузка…".into(),url:url.into()});
