@@ -22,7 +22,7 @@ use wry::WebViewBuilderExtWindows;
 
 const TOOLBAR_HEIGHT: f64 = 112.0;
 const HOME_URL: &str = "https://ya.ru";
-const MAX_TABS: usize = 6;
+const MAX_TABS: usize = 3;
 
 const TOOLBAR_HTML: &str = r#"<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -206,17 +206,12 @@ impl BrowserApp {
                 if matches!(event,PageLoadEvent::Finished) { let _=proxy_load.send_event(BrowserEvent::PageLoaded(index,url)); }
             })
             .with_document_title_changed_handler(move |title| { let _=proxy_title.send_event(BrowserEvent::TitleChanged(index,title)); });
-        // Use one WebView2 profile for all tabs so cookies and sign-ins are shared.
-        // Enable the official WebView2 extension host; unpacked extensions are read
-        // from %APPDATA%\\YandexRustPrivacy\\Extensions.
+        // Keep a shared profile for tabs. Extension hosting is temporarily disabled:
+        // the current UI has no extension manager yet, and older WebView2 runtimes
+        // may fail when extension support is initialized.
         #[cfg(target_os = "windows")]
         {
-            let extensions_dir = Self::data_path().parent().unwrap().join("Extensions");
-            let _ = fs::create_dir_all(&extensions_dir);
-            builder = builder
-                .with_profile_name("Default")
-                .with_browser_extensions_enabled(true)
-                .with_extensions_path(extensions_dir);
+            builder = builder.with_profile_name("Default");
         }
         match builder.build_as_child(window) {
             Ok(view)=>{
@@ -325,11 +320,15 @@ impl ApplicationHandler<BrowserEvent> for BrowserApp {
                 Ok(v)=>v,Err(e)=>{eprintln!("Не удалось создать панель браузера: {e}");event_loop.exit();return}
             };
         self.toolbar=Some(toolbar);
-        let mut restore=self.data.session_urls.clone();
-        if restore.is_empty(){restore.push(HOME_URL.into());}
-        let active=self.data.active_index.min(restore.len().saturating_sub(1));
-        for url in restore.into_iter().take(MAX_TABS){self.create_tab(event_loop,&url);}
-        self.active=active.min(self.tabs.len().saturating_sub(1));
+        // Start with only the previously active page. Creating several WebView2
+        // instances at once can exhaust memory on low-RAM Windows PCs.
+        let restore_url=self.data.session_urls
+            .get(self.data.active_index.min(self.data.session_urls.len().saturating_sub(1)))
+            .cloned()
+            .filter(|url| !url.is_empty())
+            .unwrap_or_else(|| HOME_URL.to_string());
+        self.create_tab(event_loop,&restore_url);
+        self.active=0;
         self.layout_tabs();self.render_tabs();self.save_data();
     }
 
