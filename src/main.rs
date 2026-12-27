@@ -3,7 +3,7 @@
 use fltk::{
     app,
     button::Button,
-    enums::{Align, Color, FrameType},
+    enums::{Align, Color},
     frame::Frame,
     group::{Pack, PackType},
     input::Input,
@@ -28,7 +28,6 @@ fn main() {
     // FLTK uses native Windows drawing and does not require OpenGL.
     let app = app::App::default();
     app::set_scheme(app::Scheme::Gtk);
-    app::set_visual(app::Visual::None);
 
     let mut win = Window::new(100, 100, 980, 680, "ЯRust — лёгкий браузер");
     win.set_color(Color::from_rgb(246, 247, 249));
