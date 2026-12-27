@@ -1,4 +1,4 @@
-name: Windows build
+name: Windows build and release
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -20,16 +20,31 @@ jobs:
         uses: Swatinem/rust-cache@v2
       - name: Build release
         run: cargo build --release
-      - name: Package executable
+      - name: Prepare release files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target/release/yandexrust-privacy.exe dist/
+          Copy-Item target/release/yandexrust-privacy.exe dist/YandexRust-Privacy-Windows-x64.exe
           Copy-Item README.md dist/
           Compress-Archive -Path dist/* -DestinationPath YandexRust-Privacy-Windows-x64.zip
-      - name: Upload artifact
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: YandexRust-Privacy-Windows-x64
           path: YandexRust-Privacy-Windows-x64.zip
           if-no-files-found: error
+      - name: Publish EXE to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0
+          name: YandexRust-Privacy v0.1.0
+          target_commitish: main
+          body: |
+            Ранний прототип лёгкой независимой браузерной оболочки для Windows на Rust.
+
+            Это пока не полноценный браузер: сайты открываются во внешнем браузере Windows. Встроенный веб-движок и реальная блокировка трекеров ещё не подключены.
+
+            Скачайте EXE-файл и запустите его в Windows 10/11 x64.
+          files: dist/YandexRust-Privacy-Windows-x64.exe
+          fail_on_unmatched_files: true
+          make_latest: true
