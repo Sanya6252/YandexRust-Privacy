@@ -44,15 +44,15 @@ jobs:
       - name: Publish EXE to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0
-          name: YandexRust-Privacy v0.1.0
+          tag_name: v0.2.0
+          name: YandexRust Privacy v0.2.0
           target_commitish: main
           body: |
-            Ранний прототип лёгкой независимой браузерной оболочки для Windows на Rust.
+            Ранний прототип независимого браузера на Rust со встроенным WebView2.
 
-            Это пока не полноценный браузер: сайты открываются во внешнем браузере Windows. Встроенный веб-движок и реальная блокировка трекеров ещё не подключены.
-
-            Для обычной установки скачайте YandexRust-Privacy-Setup-x64.exe и следуйте окну мастера установки. Отдельный portable EXE также приложен.
+            Сайты отображаются внутри окна приложения. Для работы требуется Microsoft Edge WebView2 Runtime.
+            Панель вкладок, собственная адресная строка, закладки, история и загрузки пока не реализованы.
+            Это не официальный Яндекс Браузер.
           files: |
             dist/YandexRust-Privacy-Setup-x64.exe
             dist/YandexRust-Privacy-Windows-x64.exe
