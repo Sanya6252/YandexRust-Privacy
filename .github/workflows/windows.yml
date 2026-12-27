@@ -25,7 +25,7 @@ jobs:
       - name: Build graphical installer
         shell: pwsh
         run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\YandexRust-Privacy.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\YandexRust-Privacy.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare release files
         shell: pwsh
@@ -44,15 +44,16 @@ jobs:
       - name: Publish EXE to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.0
-          name: YandexRust Privacy v0.3.0
+          tag_name: v0.4.0
+          name: YandexRust Privacy v0.4.0
           target_commitish: main
           body: |
-            Версия 0.3.0 — независимый браузерный прототип на Rust с несколькими независимыми вкладками WebView2.
+            Версия 0.4.0 — независимый браузерный прототип на Rust и WebView2.
 
-            Добавлены создание, переключение и закрытие вкладок; навигация, поиск через Яндекс и изменение размера окна.
-            Каждая вкладка использует отдельный экземпляр WebView2, поэтому несколько вкладок могут заметно расходовать память.
-            Для работы требуется Microsoft Edge WebView2 Runtime. Это не официальный Яндекс Браузер; закладки, история и загрузки ещё не реализованы.
+            Добавлены настоящие вкладки (до 6), контекстное меню браузера, закладки и история с локальным сохранением, восстановление последней сессии, обновление заголовков и адресов вкладок, сочетания Ctrl+L, Ctrl+T и Ctrl+W.
+            WebView2 использует Microsoft Edge на Chromium. Для работы требуется Microsoft Edge WebView2 Runtime.
+            Это не официальный Яндекс Браузер. Менеджер загрузок, полноценные настройки, инкогнито, расширения и синхронизация пока не реализованы.
+            Каждая вкладка использует отдельный WebView2; на компьютерах с малым объёмом ОЗУ рекомендуем держать открытыми минимум вкладок.
           files: |
             dist/YandexRust-Privacy-Setup-x64.exe
             dist/YandexRust-Privacy-Windows-x64.exe
