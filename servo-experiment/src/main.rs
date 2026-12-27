@@ -119,7 +119,8 @@ fn percent_encode(bytes: &[u8]) -> String {
 
 fn main() -> Result<(), Box<dyn Error>> {
     std::panic::set_hook(Box::new(|info| {
-        log_line(&format!("PANIC: {info}\n{}", Backtrace::force_capture()));
+        let details = format!("{info}\n\nBacktrace:\n{}", Backtrace::force_capture());
+        report_startup_error("Критическая ошибка Servo", &details);
     }));
     log_line("=== Servo test process started ===");
     log_line(&format!("Arguments: {:?}", std::env::args().collect::<Vec<_>>()));
@@ -196,14 +197,38 @@ impl ApplicationHandler<WakerEvent> for App {
                     return;
                 }
             };
-            let window = event_loop
-                .create_window(Window::default_attributes().with_title("YandexRust Privacy"))
-                .expect("window");
-            let handle = window.window_handle().expect("window handle");
-            let context = Rc::new(
-                WindowRenderingContext::new(display, handle, window.inner_size())
-                    .expect("Servo rendering context"),
-            );
+            let window = match event_loop.create_window(
+                Window::default_attributes().with_title("YandexRust Privacy"),
+            ) {
+                Ok(window) => window,
+                Err(error) => {
+                    report_startup_error("Ошибка окна", &format!("Не удалось создать окно приложения: {error}"));
+                    *self = Self::Failed;
+                    event_loop.exit();
+                    return;
+                }
+            };
+            let handle = match window.window_handle() {
+                Ok(handle) => handle,
+                Err(error) => {
+                    report_startup_error("Ошибка окна", &format!("Не удалось получить оконный дескриптор: {error}"));
+                    *self = Self::Failed;
+                    event_loop.exit();
+                    return;
+                }
+            };
+            let context = match WindowRenderingContext::new(display, handle, window.inner_size()) {
+                Ok(context) => Rc::new(context),
+                Err(error) => {
+                    report_startup_error(
+                        "Ошибка графики",
+                        &format!("Servo не смог создать графический OpenGL-контекст: {error:?}. Это может быть связано с видеодрайвером или неподдерживаемой версией OpenGL."),
+                    );
+                    *self = Self::Failed;
+                    event_loop.exit();
+                    return;
+                }
+            };
             log_line("OpenGL rendering context created");
             if let Err(error) = context.make_current() {
                 report_startup_error(
