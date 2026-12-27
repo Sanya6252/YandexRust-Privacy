@@ -57,7 +57,7 @@ fn home_url() -> Result<Url, url::ParseError> {
 fn percent_encode(bytes: &[u8]) -> String {
     let mut result = String::with_capacity(bytes.len() * 3);
     for &byte in bytes {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'();,/?:@&=+$#".contains(&byte) {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'();,/?@&=+$".contains(&byte) {
             result.push(byte as char);
         } else {
             result.push_str(&format!("%{byte:02X}"));
