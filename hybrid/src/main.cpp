@@ -1,4 +1,5 @@
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
 #include <wrl.h>
 #include <WebView2.h>
@@ -22,8 +23,7 @@ static constexpr int ID_ADDRESS=1001, ID_BACK=1101, ID_FORWARD=1102, ID_RELOAD=1
 struct Tab { std::wstring title; std::wstring url; };
 static std::vector<Tab> g_tabs;
 static size_t g_active=0;
-static std::vector<HWND> g_tab_buttons;\nstatic EventRegistrationToken g_navigation_token{};
-
+static std::vector<HWND> g_tab_buttons;\n
 static std::string to_utf8(const std::wstring& s) {
     if(s.empty()) return {};
     int n=WideCharToMultiByte(CP_UTF8,0,s.c_str(),(int)s.size(),nullptr,0,nullptr,nullptr);
@@ -167,16 +167,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show) {
            [](HRESULT result,ICoreWebView2Controller* controller)->HRESULT {
             if(FAILED(result)||!controller) return result;
             g_controller=controller; g_controller->get_CoreWebView2(&g_webview);
-            g_webview->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
-              [](ICoreWebView2*,ICoreWebView2NavigationCompletedEventArgs*)->HRESULT {
-                if(g_webview && g_active<g_tabs.size()) {
-                    LPWSTR uri=nullptr;
-                    if(SUCCEEDED(g_webview->get_Source(&uri)) && uri) {
-                        g_tabs[g_active].url=uri; sync_address(); CoTaskMemFree(uri);
-                    }
-                }
-                return S_OK;
-              }).Get(),&g_navigation_token);
             layout(); if(!g_tabs.empty()) g_webview->Navigate(g_tabs[g_active].url.c_str());
             return S_OK;
            }).Get());
