@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Новая вкладка — ЯRust</title>
+<style>
+:root{color-scheme:light;--glass:rgba(255,255,255,.82);--ink:#202832;--muted:#66727d}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:"Segoe UI",Arial,sans-serif;color:var(--ink)}
+body{min-height:100vh;overflow:auto;background:
+ radial-gradient(ellipse at 18% 18%,rgba(255,255,255,.72),transparent 30%),
+ radial-gradient(ellipse at 82% 25%,rgba(231,244,249,.45),transparent 35%),
+ linear-gradient(145deg,#aebfc8 0%,#dce5e9 42%,#9fb5c1 100%);position:relative}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.38;background:
+ radial-gradient(ellipse at 13% 82%,#526d7d 0 9%,transparent 28%),
+ radial-gradient(ellipse at 38% 88%,#607b89 0 10%,transparent 30%),
+ radial-gradient(ellipse at 70% 85%,#526e7c 0 12%,transparent 33%),
+ repeating-linear-gradient(118deg,transparent 0 38px,rgba(255,255,255,.22) 39px 41px,transparent 42px 74px)}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 20% 20%,rgba(255,255,255,.4) 0 1px,transparent 2px);background-size:39px 43px;opacity:.4}
+.layout{position:relative;display:grid;grid-template-columns:58px 1fr;min-height:calc(100vh - 0px)}
+.rail{display:flex;flex-direction:column;align-items:center;gap:14px;padding:24px 8px;background:rgba(72,88,98,.24);backdrop-filter:blur(12px);border-right:1px solid rgba(255,255,255,.2)}
+.rail button{width:38px;height:38px;border:0;border-radius:12px;background:transparent;color:#fff;font-size:21px;cursor:pointer;text-shadow:0 1px 5px #35434d}
+.rail button:hover{background:rgba(255,255,255,.25)}
+.main{width:min(980px,calc(100% - 32px));margin:0 auto;padding:24px 0 54px}
+.clock{text-align:center;color:#fff;text-shadow:0 2px 12px rgba(27,46,57,.28);margin:0 auto 34px}
+.time{font-size:clamp(48px,8vw,72px);font-weight:300;line-height:1.04;letter-spacing:1px}
+.date{font-size:16px;font-weight:600;margin-top:3px}
+.search{height:50px;max-width:770px;margin:0 auto 18px;display:flex;align-items:center;gap:12px;padding:0 17px;border-radius:28px;background:#fff;box-shadow:0 10px 32px rgba(35,52,63,.15);border:1px solid rgba(255,255,255,.7)}
+.search .plus{border:0;background:transparent;color:#74818b;font-size:25px;cursor:pointer;padding:0 2px}
+.search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:16px "Segoe UI",Arial,sans-serif;color:#202832}
+.search input::placeholder{color:#a7afb5}
+.search button.action{border:0;background:transparent;color:#36414a;border-radius:18px;padding:7px 10px;cursor:pointer;font-size:18px}
+.search button.action:hover{background:#edf1f3}
+.chips{display:flex;justify-content:center;flex-wrap:wrap;gap:9px;margin:0 auto 30px}
+.chip{border:1px solid rgba(255,255,255,.25);border-radius:20px;padding:8px 14px;background:rgba(83,101,113,.57);color:#fff;font-size:13px;font-weight:600;cursor:pointer;backdrop-filter:blur(10px)}
+.chip:hover{background:rgba(58,78,91,.76)}
+.tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;max-width:760px;margin:0 auto}
+.tile{min-height:78px;border:1px solid rgba(255,255,255,.66);border-radius:15px;background:rgba(255,255,255,.88);box-shadow:0 5px 16px rgba(35,52,63,.09);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:#303942;text-decoration:none;cursor:pointer;transition:transform .15s,background .15s}
+.tile:hover{transform:translateY(-2px);background:#fff}
+.tile .symbol{width:33px;height:33px;border-radius:11px;display:grid;place-items:center;background:#e8eef2;color:#43535e;font-weight:700;font-size:15px}
+.tile .name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0 4px}
+.tile.primary .symbol{background:#fc3f1d;color:#fff;border-radius:50%}
+.tile.blue .symbol{background:#dcecff;color:#2763a6}
+.tile.green .symbol{background:#e0f2e7;color:#28734b}
+.tile.dark .symbol{background:#26364b;color:#fff}
+.note{max-width:760px;margin:24px auto 0;padding:12px 16px;border:1px solid rgba(255,255,255,.25);border-radius:16px;background:rgba(76,94,105,.48);color:#fff;font-size:13px;backdrop-filter:blur(12px)}
+.note strong{font-weight:650}
+@media(max-width:720px){.layout{grid-template-columns:44px 1fr}.rail{padding:16px 3px}.main{width:calc(100% - 20px);padding-top:22px}.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.clock{margin-bottom:25px}.search{height:48px}.note{font-size:12px}}
+</style>
+</head>
+<body>
+<div class="layout">
+ <aside class="rail" aria-label="Боковая панель">
+  <button title="Закладки" onclick="send('show:bookmarks')">☆</button>
+  <button title="История" onclick="send('show:history')">◷</button>
+  <button title="Настройки" onclick="send('show:settings')">⚙</button>
+  <button title="Новая вкладка" onclick="send('newtab')">＋</button>
+ </aside>
+ <main class="main">
+  <section class="clock"><div id="time" class="time">--:--</div><div id="date" class="date"></div></section>
+  <form id="search" class="search">
+   <button class="plus" type="button" title="Открыть закладки" onclick="send('show:bookmarks')">＋</button>
+   <input id="query" type="text" autocomplete="off" spellcheck="false" placeholder="Введите запрос или адрес">
+   <button class="action" type="button" title="Поиск по картинкам" onclick="send('navigate:'+encodeURIComponent('https://yandex.ru/images/'))">▧</button>
+   <button class="action" type="button" title="Алиса AI" onclick="send('navigate:'+encodeURIComponent('https://alice.yandex.ru/'))">◉</button>
+  </form>
+  <div class="chips">
+   <button class="chip" onclick="send('navigate:'+encodeURIComponent('https://yandex.ru/maps/'))">⌖ Карты</button>
+   <button class="chip" onclick="send('navigate:'+encodeURIComponent('https://mail.yandex.ru/'))">✉ Почта</button>
+   <button class="chip" onclick="send('navigate:'+encodeURIComponent('https://dzen.ru/'))">▣ Дзен</button>
+  </div>
+  <section class="tiles" aria-label="Быстрый доступ">
+   <a class="tile primary" href="#" data-url="https://ya.ru/"><span class="symbol">Я</span><span class="name">Яндекс</span></a>
+   <a class="tile" href="#" data-url="https://mail.yandex.ru/"><span class="symbol">✉</span><span class="name">Почта</span></a>
+   <a class="tile dark" href="#" data-url="https://dzen.ru/"><span class="symbol">Д</span><span class="name">Дзен</span></a>
+   <a class="tile green" href="#" data-url="https://yandex.ru/pogoda/"><span class="symbol">☀</span><span class="name">Погода</span></a>
+   <a class="tile" href="#" data-url="https://www.youtube.com/"><span class="symbol">▶</span><span class="name">YouTube</span></a>
+   <a class="tile blue" href="#" data-url="https://yandex.ru/maps/"><span class="symbol">⌖</span><span class="name">Карты</span></a>
+   <a class="tile blue" href="#" data-url="https://web.telegram.org/"><span class="symbol">➤</span><span class="name">Telegram</span></a>
+   <a class="tile" href="#" data-url="https://www.microsoft365.com/"><span class="symbol">M</span><span class="name">Microsoft 365</span></a>
+   <a class="tile" href="#" data-url="https://www.office.com/launch/word"><span class="symbol">W</span><span class="name">Word</span></a>
+   <a class="tile dark" href="#" data-url="https://aternos.org/"><span class="symbol">A</span><span class="name">Aternos</span></a>
+   <a class="tile" href="#" data-url="https://www.wildberries.ru/"><span class="symbol">WB</span><span class="name">Wildberries</span></a>
+   <a class="tile" href="#" data-url="https://www.ozon.ru/"><span class="symbol">O</span><span class="name">Ozon</span></a>
+  </section>
+  <div class="note"><strong>ЯRust</strong> · Новая вкладка. Поиск выполняется выбранной в настройках поисковой системой.</div>
+ </main>
+</div>
+<script>
+function send(message){if(window.ipc&&window.ipc.postMessage){window.ipc.postMessage(message)}}
+function navigate(value){send('navigate:'+encodeURIComponent(value))}
+document.getElementById('search').addEventListener('submit',function(event){event.preventDefault();const value=document.getElementById('query').value.trim();if(value)navigate(value)});
+document.querySelectorAll('[data-url]').forEach(function(tile){tile.addEventListener('click',function(event){event.preventDefault();navigate(tile.getAttribute('data-url'))})});
+function updateClock(){const now=new Date();document.getElementById('time').textContent=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit'}).format(now);document.getElementById('date').textContent=new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long'}).format(now)}
+updateClock();setInterval(updateClock,1000);
+</script>
+</body></html>
