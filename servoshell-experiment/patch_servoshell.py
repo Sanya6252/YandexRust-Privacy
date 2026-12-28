@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-import shutil
 import sys
 
 
@@ -20,18 +19,25 @@ def main() -> int:
     args = parser.parse_args()
 
     servo_root = args.servo_root.resolve()
-    project_root = args.project_root.resolve()
-    assets = project_root / "servoshell-experiment"
-    resource_dir = servo_root / "resources" / "resource_protocol"
     gui_path = servo_root / "ports" / "servoshell" / "desktop" / "gui.rs"
 
     if not (servo_root / "Cargo.toml").is_file() or not gui_path.is_file():
         raise RuntimeError("The checked-out Servo source tree is incomplete.")
 
-    shutil.copyfile(assets / "newtab.html", resource_dir / "newtab.html")
-    shutil.copyfile(assets / "newtab.css", resource_dir / "newtab.css")
-
     source = gui_path.read_text(encoding="utf-8")
+
+    source = replace_once(
+        source,
+        "    location_dirty: bool,\n",
+        "    location_dirty: bool,\n\n    /// Search text for the native application start page.\n    newtab_search: String,\n",
+        "native new-tab search state",
+    )
+    source = replace_once(
+        source,
+        "            location_dirty: false,\n",
+        "            location_dirty: false,\n            newtab_search: String::new(),\n",
+        "native new-tab search initialization",
+    )
     source = replace_once(
         source,
         "        context.egui_ctx.set_fonts(font_definitions);",
@@ -87,7 +93,7 @@ def main() -> int:
         """                            let home_button = ui.add(Gui::toolbar_button("⌂"));
                             home_button.widget_info(|| {
                                 let mut info = WidgetInfo::new(WidgetType::Button);
-                                info.label = Some("Home".into());
+                                info.label = Some("Главная".into());
                                 info
                             });
                             if home_button.clicked() {
@@ -102,13 +108,108 @@ def main() -> int:
         "native home button",
     )
 
+    source = replace_once(
+        source,
+        "                if ctx.add(panel).gained_focus() {\n                    self.webview_widget_focused = true;\n                }",
+        """                let is_native_newtab = webview_active &&
+                    webview.url().is_some_and(|url| url.as_str() == "servo:newtab");
+
+                if is_native_newtab {
+                    egui::CentralPanel::default().show_inside(ctx, |ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.add_space((ui.available_height() * 0.18).max(28.0));
+                            ui.label(
+                                egui::RichText::new("Я")
+                                    .size(64.0)
+                                    .strong()
+                                    .color(egui::Color32::from_rgb(252, 63, 29)),
+                            );
+                            ui.add_space(8.0);
+                            ui.heading("YandexRust Privacy");
+                            ui.add_space(22.0);
+
+                            let search_width = ui.available_width().min(560.0);
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(search_width, 44.0),
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    let field = ui.add_sized(
+                                        [search_width - 104.0, 40.0],
+                                        egui::TextEdit::singleline(&mut self.newtab_search)
+                                            .hint_text("Найти в Яндексе или ввести адрес"),
+                                    );
+                                    let enter = field.lost_focus() &&
+                                        ui.input(|input| input.key_pressed(egui::Key::Enter));
+                                    let search = ui.add_sized(
+                                        [96.0, 40.0],
+                                        egui::Button::new("Найти"),
+                                    );
+                                    if search.clicked() || enter {
+                                        let value = self.newtab_search.trim().to_string();
+                                        if !value.is_empty() {
+                                            let target = if value.starts_with("https://") ||
+                                                value.starts_with("http://") ||
+                                                value.contains('.')
+                                            {
+                                                value
+                                            } else {
+                                                let encoded: String =
+                                                    url::form_urlencoded::byte_serialize(value.as_bytes()).collect();
+                                                format!("https://yandex.ru/search/?text={encoded}")
+                                            };
+                                            window.queue_user_interface_command(
+                                                UserInterfaceCommand::Go(target),
+                                            );
+                                        }
+                                    }
+                                },
+                            );
+
+                            ui.add_space(34.0);
+                            ui.label(
+                                egui::RichText::new("Быстрый доступ")
+                                    .size(17.0)
+                                    .strong(),
+                            );
+                            ui.add_space(12.0);
+
+                            let tiles = [
+                                ("Яндекс", "https://yandex.ru"),
+                                ("Почта", "https://mail.yandex.ru"),
+                                ("Дзен", "https://dzen.ru"),
+                                ("Видео", "https://yandex.ru/video"),
+                                ("Карты", "https://yandex.ru/maps"),
+                                ("Музыка", "https://music.yandex.ru"),
+                                ("Переводчик", "https://translate.yandex.ru"),
+                            ];
+                            ui.horizontal_wrapped(|ui| {
+                                for (label, target) in tiles {
+                                    let tile = egui::Button::new(
+                                        egui::RichText::new(label).size(15.0),
+                                    )
+                                    .min_size(egui::vec2(112.0, 58.0));
+                                    if ui.add(tile).clicked() {
+                                        window.queue_user_interface_command(
+                                            UserInterfaceCommand::Go(target.to_string()),
+                                        );
+                                    }
+                                }
+                            });
+                        });
+                    });
+                } else if ctx.add(panel).gained_focus() {
+                    self.webview_widget_focused = true;
+                }""",
+        "native application start page",
+    )
+
     gui_path.write_text(source, encoding="utf-8", newline="\n")
 
-    print("Patched ServoShell v0.9.0:")
-    print("- installed the Russian YandexRust new-tab page")
-    print("- applied the red accent to native toolbar controls")
-    print("- added YandexRust branding and a Home button")
-    print("- removed Servo's experimental-preferences toggle from release UI")
+    print("Patched ServoShell with an application-native YandexRust start page:")
+    print("- the start page is drawn by the Rust/egui desktop application")
+    print("- search and quick links navigate the active browser tab")
+    print("- no HTML new-tab page is loaded")
+    print("- native toolbar branding and Home button are enabled")
     return 0
 
 
