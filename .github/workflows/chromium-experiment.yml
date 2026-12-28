@@ -13,10 +13,12 @@ permissions:
 
 jobs:
   build-windows:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
@@ -37,39 +39,44 @@ jobs:
         shell: pwsh
         run: |
           choco install nsis --yes --no-progress
-          $searchRoots = @(
-            $env:ProgramFiles,
-            ${env:ProgramFiles(x86)},
-            "$env:ProgramData\chocolatey\lib"
-          ) | Where-Object { $_ -and (Test-Path $_) }
-          $makensis = Get-ChildItem -Path $searchRoots -Filter makensis.exe -File -Recurse -ErrorAction SilentlyContinue |
-            Select-Object -First 1
+          $candidates = @(
+            "$env:ProgramFiles(x86)\NSIS\makensis.exe",
+            "$env:ProgramFiles\NSIS\makensis.exe",
+            "$env:ChocolateyInstall\lib\nsis\tools\makensis.exe"
+          )
+          $makensis = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $makensis) {
-            throw "NSIS installation finished, but makensis.exe was not found."
+            $found = Get-ChildItem "$env:ProgramData\chocolatey\lib" -Filter makensis.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $makensis = $found.FullName }
           }
-          "NSIS_PATH=$($makensis.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          & $makensis.FullName /VERSION
+          if (-not $makensis) { throw "NSIS installation succeeded but makensis.exe was not found." }
+          "NSIS_PATH=$makensis" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & $makensis /VERSION
 
-      - name: Build Windows Chromium installer
+      - name: Build Chromium Windows installer
         working-directory: chromium-experiment
         run: kurogane bundle --format nsis
 
-      - name: Verify installer output
+      - name: Rename and verify branded installer
         shell: pwsh
         run: |
-          if (!(Test-Path "chromium-experiment/dist")) {
-            throw "Kurogane did not create the dist directory."
+          $dist = Join-Path $PWD "chromium-experiment\dist"
+          if (!(Test-Path $dist)) { throw "Kurogane did not create the dist directory." }
+          $installers = @(Get-ChildItem $dist -Filter *.exe -File -Recurse)
+          if ($installers.Count -eq 0) { throw "No Windows installer EXE was produced." }
+          $installer = $installers | Sort-Object Length -Descending | Select-Object -First 1
+          $target = Join-Path $dist "YandexRust-Privacy-Chromium-Setup-x64.exe"
+          if ($installer.FullName -ne $target) {
+            if (Test-Path $target) { Remove-Item $target -Force }
+            Move-Item $installer.FullName $target
           }
-          $files = Get-ChildItem "chromium-experiment/dist" -Recurse -File
-          if ($files.Count -eq 0) {
-            throw "Kurogane dist directory is empty."
-          }
-          $files | Select-Object FullName, Length
+          if ((Get-Item $target).Length -lt 1000000) { throw "Installer is unexpectedly small; refusing to publish it." }
+          Get-Item $target | Select-Object FullName, Length
 
-      - name: Upload Chromium test bundle
+      - name: Upload Chromium Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: YandexRust-Privacy-Chromium-Test-Windows-x64
-          path: chromium-experiment/dist/**
+          name: YandexRust-Privacy-Chromium-Setup-x64
+          path: chromium-experiment/dist/YandexRust-Privacy-Chromium-Setup-x64.exe
           if-no-files-found: error
           retention-days: 14
