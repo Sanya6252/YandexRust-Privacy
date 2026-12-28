@@ -2,7 +2,7 @@ name: ServoShell Yandex UI experiment (Windows)
 
 on:
   push:
-    branches: [servoshell-yandex-experiment]
+    branches: [servoshell-yandex-clean]
     paths:
       - "servoshell-experiment/**"
       - ".github/workflows/servoshell-experiment.yml"
