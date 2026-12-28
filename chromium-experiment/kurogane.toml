@@ -1,0 +1,7 @@
+[app]
+name = "YandexRust Privacy — Chromium experiment"
+identifier = "ru.yandexrust.privacy.chromium-probe"
+description = "Isolated Chromium engine integration test"
+frontend-dist = "content"
+
+[windows]
