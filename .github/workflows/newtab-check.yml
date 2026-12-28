@@ -1,0 +1,41 @@
+name: WebView2 single-instance test build
+
+on:
+  push:
+    branches: [yandex-newtab-reference]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+      - name: Build release
+        run: cargo build --release
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build graphical WebView2 test installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found: $compiler" }
+          & $compiler "installer\YandexRust-Privacy-WebView2-Test.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path "installer\YandexRust-Privacy-WebView2-Test-Setup-x64.exe")) {
+            throw "WebView2 test installer was not created."
+          }
+      - name: Upload Windows test installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: YandexRust-Privacy-WebView2-Test-Setup-x64
+          path: installer/YandexRust-Privacy-WebView2-Test-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 14
