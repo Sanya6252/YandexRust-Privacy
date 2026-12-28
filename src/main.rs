@@ -46,6 +46,8 @@ input{border:0;outline:0;background:transparent;width:100%;font-size:14px;color:
 .panel{display:none;position:absolute;right:13px;top:51px;width:300px;max-height:calc(100% - 60px);overflow:auto;background:#fff;border:1px solid #e4e6eb;border-radius:15px;box-shadow:0 12px 35px #18243a25;padding:10px;z-index:5}
 .panel.open{display:block}.panelhead{font-weight:600;padding:8px 9px 10px}.item{display:block;width:100%;border:0;text-align:left;background:#fff;border-radius:9px;padding:9px;color:#30343b;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item:hover{background:#f1f3f6}.muted{color:#858b95;font-size:12px;padding:7px 9px}
+#toast{display:none;position:absolute;left:16px;bottom:16px;max-width:min(520px,calc(100% - 32px));padding:11px 15px;border-radius:12px;background:#252a33;color:#fff;box-shadow:0 6px 24px #0003;z-index:10;font-size:13px}
+#toast.show{display:block}
 .sep{height:1px;background:#eceef1;margin:7px 0}
 </style></head><body>
 <div class="tabs" id="tabs"></div>
@@ -54,9 +56,10 @@ input{border:0;outline:0;background:transparent;width:100%;font-size:14px;color:
 <div class="address-wrap"><span style="color:#7b8490">⌕</span><input id="address" spellcheck="false" autocomplete="off" placeholder="Введите адрес или поисковый запрос" onkeydown="if(event.key==='Enter')go()"></div>
 <button class="round" title="Добавить закладку" onclick="send('bookmark')">☆</button><button class="round" title="Домой" onclick="send('home')">⌂</button><button class="menu" title="Меню" onclick="togglePanel()">⋮</button>
 </div>
-<div id="panel" class="panel"></div>
+<div id="panel" class="panel"></div><div id="toast" role="status" aria-live="polite"></div>
 <script>
 function send(s){if(window.ipc)window.ipc.postMessage(s)}
+function showToast(message){const t=document.getElementById('toast');t.textContent=message;t.classList.add('show');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>t.classList.remove('show'),3600)}
 function go(){let v=document.getElementById('address').value.trim();if(v)send('navigate:'+encodeURIComponent(v))}
 function renderTabs(items,active){
  const root=document.getElementById('tabs');root.innerHTML='';
@@ -194,8 +197,11 @@ impl BrowserApp {
         }
     }
 
-    fn create_tab(&mut self, event_loop: &ActiveEventLoop, url: &str) {
-        if self.tabs.len()>=MAX_TABS { self.render_panel("settings"); return; }
+    fn create_tab(&mut self, _event_loop: &ActiveEventLoop, url: &str) {
+        if self.tabs.len()>=MAX_TABS {
+            if let Some(toolbar)=&self.toolbar { let _=toolbar.evaluate_script("showToast('Достигнут лимит вкладок: 3. Закройте одну вкладку, чтобы открыть новую.');"); }
+            return;
+        }
         let Some(window)=self.window.as_ref() else{return};
         let (width,height)=self.dimensions();
         let index=self.next_tab_id; self.next_tab_id+=1;
@@ -220,7 +226,12 @@ impl BrowserApp {
                 self.tabs.push(Tab{id:index,view,title:"Загрузка…".into(),url:url.into()});
                 self.active=self.tabs.len()-1; self.layout_tabs(); self.render_tabs(); self.save_data();
             }
-            Err(error)=>{eprintln!("Не удалось создать вкладку WebView2: {error}");event_loop.exit();}
+            Err(error)=>{
+                eprintln!("Не удалось создать вкладку WebView2: {error}");
+                let message=serde_json::to_string(&format!("Не удалось открыть вкладку: {error}"))
+                    .unwrap_or_else(|_|"\"Не удалось открыть вкладку\"".into());
+                if let Some(toolbar)=&self.toolbar { let _=toolbar.evaluate_script(&format!("showToast({message});")); }
+            }
         }
     }
 
