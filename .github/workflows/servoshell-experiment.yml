@@ -1,0 +1,135 @@
+name: ServoShell Yandex UI experiment (Windows)
+
+on:
+  push:
+    branches: [servoshell-yandex-clean]
+    paths:
+      - "servoshell-experiment/**"
+      - ".github/workflows/servoshell-experiment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
+    steps:
+      - name: Checkout YandexRust Privacy
+        uses: actions/checkout@v4
+        with:
+          path: yandexrust
+
+      - name: Checkout official Servo v0.9.0
+        uses: actions/checkout@v4
+        with:
+          repository: servo/servo
+          ref: v0.9.0
+          path: servo-upstream
+
+      - name: Install Servo Rust toolchain
+        uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: clippy, llvm-tools, rustc-dev, rustfmt, rust-src
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install LLVM and uv
+        shell: pwsh
+        run: |
+          choco install llvm --yes --no-progress
+          python -m pip install --upgrade pip uv
+          $llvmBin = "$env:ProgramFiles\LLVM\bin"
+          if (!(Test-Path "$llvmBin\clang-cl.exe")) {
+            throw "clang-cl.exe was not found after installing LLVM."
+          }
+          $llvmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "LIBCLANG_PATH=$llvmBin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CC_x86_64_pc_windows_msvc=clang-cl.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CXX_x86_64_pc_windows_msvc=clang-cl.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Cache Servo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            servo-upstream -> servo-upstream/target
+
+      - name: Fetch Servo build dependencies
+        working-directory: servo-upstream
+        shell: pwsh
+        run: |
+          .\mach fetch
+
+      - name: Apply YandexRust UI patch
+        shell: pwsh
+        run: |
+          python yandexrust\servoshell-experiment\patch_servoshell.py --servo-root servo-upstream --project-root yandexrust
+
+      - name: Build ServoShell x64
+        working-directory: servo-upstream
+        shell: pwsh
+        run: |
+          cargo build --package servoshell --release --locked --no-default-features --features default_base
+          if (!(Test-Path "target\release\servoshell.exe")) {
+            throw "ServoShell executable was not created."
+          }
+
+      - name: Prepare app and download VC++ runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "yandexrust\servoshell-experiment\output" | Out-Null
+          Copy-Item "servo-upstream\target\release\servoshell.exe" "yandexrust\servoshell-experiment\output\YandexRust-Privacy.exe"
+          Invoke-WebRequest -Uri "https://aka.ms/vc14/vc_redist.x64.exe" -OutFile "yandexrust\servoshell-experiment\output\vc_redist.x64.exe"
+          if (!(Test-Path "yandexrust\servoshell-experiment\output\YandexRust-Privacy.exe")) {
+            throw "YandexRust-Privacy.exe was not copied."
+          }
+
+      - name: Install VC++ runtime and smoke-test ServoShell startup
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $runtime = Join-Path $env:GITHUB_WORKSPACE "yandexrust\servoshell-experiment\output\vc_redist.x64.exe"
+          $install = Start-Process -FilePath $runtime -ArgumentList "/install /quiet /norestart" -Wait -PassThru
+          if ($install.ExitCode -notin @(0, 1638, 3010)) {
+            Write-Host "VC++ runtime installer returned exit code $($install.ExitCode)"
+          }
+          $app = Join-Path $env:GITHUB_WORKSPACE "yandexrust\servoshell-experiment\output\YandexRust-Privacy.exe"
+          $process = Start-Process -FilePath $app -PassThru
+          Start-Sleep -Seconds 15
+          $process.Refresh()
+          if ($process.HasExited) {
+            Write-Host "SERVO_SHELL_SMOKE_FAIL: process exited during the 15-second startup window; exit code $($process.ExitCode)"
+            exit 1
+          }
+          Write-Host "SERVO_SHELL_SMOKE_PASS: process remained alive for 15 seconds"
+          Stop-Process -Id $process.Id -Force
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build graphical Windows installer
+        shell: pwsh
+        run: |
+          $programFilesX86 = [Environment]::GetFolderPath("ProgramFilesX86")
+          $compiler = Join-Path $programFilesX86 "Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { throw "Inno Setup compiler not found: $compiler" }
+          $projectRoot = Join-Path $env:GITHUB_WORKSPACE "yandexrust"
+          & $compiler "/DRepoRoot=$projectRoot" "$projectRoot\servoshell-experiment\installer\servoshell-test.iss"
+          if (!(Test-Path "$projectRoot\servoshell-experiment\output\YandexRust-Privacy-ServoShell-Test-Setup-x64.exe")) {
+            throw "The ServoShell test installer was not created."
+          }
+
+      - name: Upload Windows test installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: YandexRust-Privacy-ServoShell-Test-Setup-x64
+          path: yandexrust/servoshell-experiment/output/YandexRust-Privacy-ServoShell-Test-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 14
