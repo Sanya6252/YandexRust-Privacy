@@ -8,10 +8,17 @@
 #include <cstring>
 
 using Microsoft::WRL::ComPtr;
+using Microsoft::WRL::Callback;
 extern "C" char* yarust_normalize_address(const char* input);
 extern "C" void yarust_free_string(char* value);
 
 static HWND g_window{}, g_address{};
+static WNDPROC g_old_edit_proc{};
+static void navigate();
+static LRESULT CALLBACK editproc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if(m==WM_KEYDOWN && w==VK_RETURN) { navigate(); return 0; }
+    return CallWindowProcW(g_old_edit_proc,h,m,w,l);
+}
 static ComPtr<ICoreWebView2Controller> g_controller;
 static ComPtr<ICoreWebView2> g_webview;
 static constexpr int BAR_HEIGHT = 76;
@@ -19,15 +26,15 @@ static constexpr int BAR_HEIGHT = 76;
 static std::string to_utf8(const std::wstring& s) {
     if (s.empty()) return {};
     int n=WideCharToMultiByte(CP_UTF8,0,s.c_str(),(int)s.size(),nullptr,0,nullptr,nullptr);
-    std::string out(n,'\\0'); WideCharToMultiByte(CP_UTF8,0,s.c_str(),(int)s.size(),out.data(),n,nullptr,nullptr); return out;
+    std::string out(n,'\0'); WideCharToMultiByte(CP_UTF8,0,s.c_str(),(int)s.size(),out.data(),n,nullptr,nullptr); return out;
 }
 static std::wstring to_wide(const std::string& s) {
     if (s.empty()) return {};
     int n=MultiByteToWideChar(CP_UTF8,0,s.c_str(),(int)s.size(),nullptr,0);
-    std::wstring out(n,L'\\0'); MultiByteToWideChar(CP_UTF8,0,s.c_str(),(int)s.size(),out.data(),n); return out;
+    std::wstring out(n,L'\0'); MultiByteToWideChar(CP_UTF8,0,s.c_str(),(int)s.size(),out.data(),n); return out;
 }
 static void navigate() {
-    int n=GetWindowTextLengthW(g_address); std::wstring input(n+1,L'\\0');
+    int n=GetWindowTextLengthW(g_address); std::wstring input(n+1,L'\0');
     GetWindowTextW(g_address,input.data(),n+1); input.resize(n);
     auto utf8=to_utf8(input); char* normalized=yarust_normalize_address(utf8.c_str());
     if(normalized && g_webview) g_webview->Navigate(to_wide(normalized).c_str());
@@ -51,6 +58,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR,int show) {
     RegisterClassW(&wc);
     g_window=CreateWindowExW(0,wc.lpszClassName,L"YandexRust — C++ + Rust",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1200,800,nullptr,nullptr,instance,nullptr);
     g_address=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"https://ya.ru",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,18,18,800,38,g_window,(HMENU)1001,instance,nullptr);
+    g_old_edit_proc=(WNDPROC)SetWindowLongPtrW(g_address,GWLP_WNDPROC,(LONG_PTR)editproc);
     ShowWindow(g_window,show); UpdateWindow(g_window);
     CreateCoreWebView2EnvironmentWithOptions(nullptr,nullptr,nullptr,
       Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
