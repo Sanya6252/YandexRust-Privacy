@@ -15,8 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-          with:
-            targets: x86_64-pc-windows-msvc
+        with:
+          targets: x86_64-pc-windows-msvc
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build Rust core
         working-directory: rust-core
