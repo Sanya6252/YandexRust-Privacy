@@ -91,6 +91,26 @@ jobs:
             throw "YandexRust-Privacy.exe was not copied."
           }
 
+      - name: Install VC++ runtime and smoke-test ServoShell startup
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $runtime = Join-Path $env:GITHUB_WORKSPACE "yandexrust\servoshell-experiment\output\vc_redist.x64.exe"
+          $install = Start-Process -FilePath $runtime -ArgumentList "/install /quiet /norestart" -Wait -PassThru
+          if ($install.ExitCode -notin @(0, 1638, 3010)) {
+            Write-Host "VC++ runtime installer returned exit code $($install.ExitCode)"
+          }
+          $app = Join-Path $env:GITHUB_WORKSPACE "yandexrust\servoshell-experiment\output\YandexRust-Privacy.exe"
+          $process = Start-Process -FilePath $app -PassThru
+          Start-Sleep -Seconds 15
+          $process.Refresh()
+          if ($process.HasExited) {
+            Write-Host "SERVO_SHELL_SMOKE_FAIL: process exited during the 15-second startup window; exit code $($process.ExitCode)"
+            exit 1
+          }
+          Write-Host "SERVO_SHELL_SMOKE_PASS: process remained alive for 15 seconds"
+          Stop-Process -Id $process.Id -Force
+
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
 
