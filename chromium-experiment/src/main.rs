@@ -5,6 +5,17 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
 
+#[cfg(target_os = "windows")]
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(
+        hwnd: *mut std::ffi::c_void,
+        text: *const u16,
+        caption: *const u16,
+        kind: u32,
+    ) -> i32;
+}
+
 fn diagnostic_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
@@ -27,16 +38,6 @@ fn write_log(message: &str) {
 fn show_startup_error(message: &str) {
     use std::iter::once;
     use std::os::windows::ffi::OsStrExt;
-
-    #[link(name = "user32")]
-    extern "system" {
-        fn MessageBoxW(
-            hwnd: *mut std::ffi::c_void,
-            text: *const u16,
-            caption: *const u16,
-            kind: u32,
-        ) -> i32;
-    }
 
     let text: Vec<u16> = std::ffi::OsStr::new(message)
         .encode_wide()
