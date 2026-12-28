@@ -176,7 +176,8 @@ impl BrowserApp {
             let json=serde_json::to_string(&items).unwrap_or_else(|_|"[]".into());
             let _=toolbar.evaluate_script(&format!("renderTabs({json},{});",self.active));
             if let Some(tab)=self.tabs.get(self.active) {
-                let value=serde_json::to_string(&tab.url).unwrap_or_else(|_|"\"\"".into());
+                let address = if tab.url == HOME_URL { "" } else { tab.url.as_str() };
+                let value=serde_json::to_string(address).unwrap_or_else(|_|"\"\"".into());
                 let _=toolbar.evaluate_script(&format!("setAddress({value});"));
             }
         }
