@@ -1,0 +1,58 @@
+name: Chromium engine experiment (Windows)
+
+on:
+  push:
+    branches: [chromium-engine-experiment]
+    paths:
+      - "chromium-experiment/**"
+      - ".github/workflows/chromium-experiment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            chromium-experiment -> target
+
+      - name: Check Chromium probe
+        run: cargo check --manifest-path chromium-experiment/Cargo.toml
+
+      - name: Install Kurogane CLI
+        run: cargo install --git https://github.com/0x48piraj/kurogane kurogane-cli --locked
+
+      - name: Build Windows Chromium installer
+        working-directory: chromium-experiment
+        run: kurogane bundle --format nsis
+
+      - name: Verify installer output
+        shell: pwsh
+        run: |
+          if (!(Test-Path "chromium-experiment/dist")) {
+            throw "Kurogane did not create the dist directory."
+          }
+          $files = Get-ChildItem "chromium-experiment/dist" -Recurse -File
+          if ($files.Count -eq 0) {
+            throw "Kurogane dist directory is empty."
+          }
+          $files | Select-Object FullName, Length
+
+      - name: Upload Chromium test bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: YandexRust-Privacy-Chromium-Test-Windows-x64
+          path: chromium-experiment/dist/**
+          if-no-files-found: error
+          retention-days: 14
