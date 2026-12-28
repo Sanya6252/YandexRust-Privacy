@@ -33,6 +33,23 @@ jobs:
       - name: Install Kurogane CLI
         run: cargo install --git https://github.com/0x48piraj/kurogane kurogane-cli --locked
 
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          $searchRoots = @(
+            $env:ProgramFiles,
+            ${env:ProgramFiles(x86)},
+            "$env:ProgramData\chocolatey\lib"
+          ) | Where-Object { $_ -and (Test-Path $_) }
+          $makensis = Get-ChildItem -Path $searchRoots -Filter makensis.exe -File -Recurse -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $makensis) {
+            throw "NSIS installation finished, but makensis.exe was not found."
+          }
+          "NSIS_PATH=$($makensis.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & $makensis.FullName /VERSION
+
       - name: Build Windows Chromium installer
         working-directory: chromium-experiment
         run: kurogane bundle --format nsis
