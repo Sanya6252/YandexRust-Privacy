@@ -18,11 +18,11 @@ static WNDPROC g_old_edit_proc{};
 static ComPtr<ICoreWebView2Controller> g_controller;
 static ComPtr<ICoreWebView2> g_webview;
 static constexpr int TOOLBAR_H=52, TABS_H=38, CONTENT_TOP=94;
-static constexpr int ID_ADDRESS=1001, ID_BACK=1101, ID_FORWARD=1102, ID_RELOAD=1103, ID_HOME=1104, ID_ALICE=1105, ID_VOICE=1106, ID_SCREENSHOT=1107, ID_NEW_TAB=1200, ID_TAB_BASE=2000;
+static constexpr int ID_ADDRESS=1001, ID_BACK=1101, ID_FORWARD=1102, ID_RELOAD=1103, ID_HOME=1104, ID_ALICE=1105, ID_VOICE=1106, ID_SCREENSHOT=1107, ID_NEW_TAB=1200, ID_TAB_LEFT=1201, ID_TAB_RIGHT=1202, ID_TAB_BASE=2000;
 struct Tab { std::wstring title; std::wstring url; };
 static std::vector<Tab> g_tabs;
 static size_t g_active=0;
-static std::vector<HWND> g_tab_buttons;
+static std::vector<HWND> g_tab_buttons;\nstatic EventRegistrationToken g_navigation_token{};
 
 static std::string to_utf8(const std::wstring& s) {
     if(s.empty()) return {};
@@ -80,7 +80,7 @@ static void layout() {
     for(HWND b:g_tab_buttons) {
         MoveWindow(b,x,TOOLBAR_H+3,150,30,TRUE); x+=154;
     }
-    MoveWindow(GetDlgItem(g_window,ID_NEW_TAB),x,TOOLBAR_H+3,36,30,TRUE);
+    MoveWindow(GetDlgItem(g_window,ID_NEW_TAB),x,TOOLBAR_H+3,36,30,TRUE);\n    MoveWindow(GetDlgItem(g_window,ID_TAB_LEFT),x+40,TOOLBAR_H+3,34,30,TRUE);\n    MoveWindow(GetDlgItem(g_window,ID_TAB_RIGHT),x+78,TOOLBAR_H+3,34,30,TRUE);
     MoveWindow(g_status,8,r.bottom-22,w-16,18,TRUE);
     if(g_controller) { RECT bounds{0,CONTENT_TOP,w,r.bottom-22}; g_controller->put_Bounds(bounds); }
 }
@@ -121,7 +121,7 @@ static LRESULT CALLBACK wndproc(HWND h,UINT m,WPARAM w,LPARAM l) {
         else if(id==ID_FORWARD && g_webview) g_webview->GoForward();
         else if(id==ID_RELOAD && g_webview) g_webview->Reload();
         else if(id==ID_HOME) navigate_to(L"https://ya.ru");
-        else if(id==ID_NEW_TAB) add_tab();
+        else if(id==ID_NEW_TAB) add_tab();\n        else if(id==ID_TAB_LEFT) reorder_tab(-1);\n        else if(id==ID_TAB_RIGHT) reorder_tab(1);
         else if(id==ID_ALICE) set_status(L"Алиса AI: подключение чата и API будет добавлено следующим этапом.");
         else if(id==ID_VOICE) set_status(L"Голосовой ввод: требуется подключение распознавания речи.");
         else if(id==ID_SCREENSHOT) set_status(L"Скриншоты для Алисы: выделение области и передача в чат ещё не реализованы.");
@@ -154,7 +154,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show) {
         166,8,700,34,g_window,(HMENU)(INT_PTR)ID_ADDRESS,instance,nullptr);
     g_old_edit_proc=(WNDPROC)SetWindowLongPtrW(g_address,GWLP_WNDPROC,(LONG_PTR)editproc);
     button(L"Алиса AI",ID_ALICE); button(L"Голос",ID_VOICE); button(L"Скриншот",ID_SCREENSHOT);
-    button(L"+",ID_NEW_TAB);
+    button(L"+",ID_NEW_TAB); button(L"◀",ID_TAB_LEFT); button(L"▶",ID_TAB_RIGHT);
     g_status=CreateWindowW(L"STATIC",L"Готово",WS_CHILD|WS_VISIBLE,8,0,500,18,g_window,nullptr,instance,nullptr);
     g_tabs.push_back({L"Яндекс",L"https://ya.ru"}); create_tab_buttons();
     ShowWindow(g_window,show); UpdateWindow(g_window); layout();
@@ -176,7 +176,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show) {
                     }
                 }
                 return S_OK;
-              }).Get(),nullptr);
+              }).Get(),&g_navigation_token);
             layout(); if(!g_tabs.empty()) g_webview->Navigate(g_tabs[g_active].url.c_str());
             return S_OK;
            }).Get());
