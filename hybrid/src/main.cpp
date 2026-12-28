@@ -23,7 +23,8 @@ static constexpr int ID_ADDRESS=1001, ID_BACK=1101, ID_FORWARD=1102, ID_RELOAD=1
 struct Tab { std::wstring title; std::wstring url; };
 static std::vector<Tab> g_tabs;
 static size_t g_active=0;
-static std::vector<HWND> g_tab_buttons;\n
+static std::vector<HWND> g_tab_buttons;
+
 static std::string to_utf8(const std::wstring& s) {
     if(s.empty()) return {};
     int n=WideCharToMultiByte(CP_UTF8,0,s.c_str(),(int)s.size(),nullptr,0,nullptr,nullptr);
@@ -80,7 +81,9 @@ static void layout() {
     for(HWND b:g_tab_buttons) {
         MoveWindow(b,x,TOOLBAR_H+3,150,30,TRUE); x+=154;
     }
-    MoveWindow(GetDlgItem(g_window,ID_NEW_TAB),x,TOOLBAR_H+3,36,30,TRUE);\n    MoveWindow(GetDlgItem(g_window,ID_TAB_LEFT),x+40,TOOLBAR_H+3,34,30,TRUE);\n    MoveWindow(GetDlgItem(g_window,ID_TAB_RIGHT),x+78,TOOLBAR_H+3,34,30,TRUE);
+    MoveWindow(GetDlgItem(g_window,ID_NEW_TAB),x,TOOLBAR_H+3,36,30,TRUE);
+    MoveWindow(GetDlgItem(g_window,ID_TAB_LEFT),x+40,TOOLBAR_H+3,34,30,TRUE);
+    MoveWindow(GetDlgItem(g_window,ID_TAB_RIGHT),x+78,TOOLBAR_H+3,34,30,TRUE);
     MoveWindow(g_status,8,r.bottom-22,w-16,18,TRUE);
     if(g_controller) { RECT bounds{0,CONTENT_TOP,w,r.bottom-22}; g_controller->put_Bounds(bounds); }
 }
@@ -121,7 +124,9 @@ static LRESULT CALLBACK wndproc(HWND h,UINT m,WPARAM w,LPARAM l) {
         else if(id==ID_FORWARD && g_webview) g_webview->GoForward();
         else if(id==ID_RELOAD && g_webview) g_webview->Reload();
         else if(id==ID_HOME) navigate_to(L"https://ya.ru");
-        else if(id==ID_NEW_TAB) add_tab();\n        else if(id==ID_TAB_LEFT) reorder_tab(-1);\n        else if(id==ID_TAB_RIGHT) reorder_tab(1);
+        else if(id==ID_NEW_TAB) add_tab();
+        else if(id==ID_TAB_LEFT) reorder_tab(-1);
+        else if(id==ID_TAB_RIGHT) reorder_tab(1);
         else if(id==ID_ALICE) set_status(L"Алиса AI: подключение чата и API будет добавлено следующим этапом.");
         else if(id==ID_VOICE) set_status(L"Голосовой ввод: требуется подключение распознавания речи.");
         else if(id==ID_SCREENSHOT) set_status(L"Скриншоты для Алисы: выделение области и передача в чат ещё не реализованы.");
