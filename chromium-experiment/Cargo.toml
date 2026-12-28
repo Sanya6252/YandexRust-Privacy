@@ -1,0 +1,15 @@
+[package]
+name = "yandexrust-chromium-probe"
+version = "0.1.0"
+edition = "2021"
+description = "Isolated Chromium/CEF engine integration probe for YandexRust Privacy"
+license = "MIT"
+build = "build.rs"
+
+[dependencies]
+kurogane = "=0.0.6-beta.2"
+
+[build-dependencies]
+kurogane-build = "=0.0.6-beta.2"
+
+[workspace]
