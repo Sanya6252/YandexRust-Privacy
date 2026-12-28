@@ -11,6 +11,6 @@ add_executable(YandexRustHybrid WIN32 src/main.cpp)
 target_include_directories(YandexRustHybrid PRIVATE "${WEBVIEW2_INCLUDE}")
 target_link_directories(YandexRustHybrid PRIVATE "${WEBVIEW2_PACKAGE_DIR}/build/native/x64")
 target_link_libraries(YandexRustHybrid PRIVATE WebView2LoaderStatic user32 gdi32 ole32 shlwapi)
-# Rust's Windows standard library references APIs from these system libraries.
-target_link_libraries(YandexRustHybrid PRIVATE kernel32 ws2_32 userenv ntdll advapi32 bcrypt secur32)
+# Rust's Windows standard library references synchronization APIs from Synchronization.lib.
+target_link_libraries(YandexRustHybrid PRIVATE kernel32 Synchronization ws2_32 userenv ntdll advapi32 bcrypt secur32)
 target_link_libraries(YandexRustHybrid PRIVATE "${CMAKE_SOURCE_DIR}/../rust-core/target/x86_64-pc-windows-msvc/release/yarust_core.lib")
