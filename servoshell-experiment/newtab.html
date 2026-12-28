@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Новая вкладка — YandexRust Privacy</title>
+  <link rel="stylesheet" href="resource:///newtab.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="https://ya.ru" aria-label="Яндекс">
+      <span class="brand-mark">Я</span>
+      <span class="brand-name">YandexRust <span>Privacy</span></span>
+    </a>
+    <button class="icon-button" id="theme-button" type="button" aria-label="Сменить тему" title="Сменить тему">◐</button>
+  </header>
+
+  <main class="main">
+    <section class="welcome" aria-label="Поиск">
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date">Добро пожаловать</div>
+      <form class="search" id="search-form">
+        <span class="search-symbol" aria-hidden="true">⌕</span>
+        <input id="query" name="text" type="text" autocomplete="off"
+               placeholder="Поиск в Яндексе или введите адрес" aria-label="Поиск или адрес">
+        <button class="search-submit" type="submit">Найти</button>
+      </form>
+    </section>
+
+    <section class="tiles-section" aria-label="Быстрый доступ">
+      <div class="section-title">Быстрый доступ</div>
+      <nav class="tiles">
+        <a class="tile" href="https://ya.ru"><span class="tile-icon yandex">Я</span><span>Яндекс</span></a>
+        <a class="tile" href="https://mail.yandex.ru"><span class="tile-icon mail">✉</span><span>Почта</span></a>
+        <a class="tile" href="https://dzen.ru"><span class="tile-icon dzen">Д</span><span>Дзен</span></a>
+        <a class="tile" href="https://yandex.ru/video"><span class="tile-icon video">▶</span><span>Видео</span></a>
+        <a class="tile" href="https://yandex.ru/maps"><span class="tile-icon maps">⌖</span><span>Карты</span></a>
+        <a class="tile" href="https://music.yandex.ru"><span class="tile-icon music">♫</span><span>Музыка</span></a>
+        <a class="tile" href="https://translate.yandex.ru"><span class="tile-icon translate">文</span><span>Переводчик</span></a>
+      </nav>
+    </section>
+
+    <section class="hint">
+      <span class="hint-dot"></span>
+      <span>Новая вкладка встроена в браузер и открывается без загрузки внешнего сайта.</span>
+    </section>
+  </main>
+
+  <footer class="footer">YandexRust Privacy · независимый браузерный проект</footer>
+
+  <script>
+    (function () {
+      var clock = document.getElementById("clock");
+      var date = document.getElementById("date");
+      var query = document.getElementById("query");
+      var form = document.getElementById("search-form");
+      var themeButton = document.getElementById("theme-button");
+
+      function updateClock() {
+        var now = new Date();
+        clock.textContent = now.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+        date.textContent = now.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+      }
+
+      function looksLikeAddress(value) {
+        return /^(https?:\/\/|localhost(?::\d+)?(?:\/|$)|[\w-]+(?:\.[\w-]+)+(?:[\/?#:]|$))/i.test(value);
+      }
+
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var value = query.value.trim();
+        if (!value) return;
+        if (looksLikeAddress(value)) {
+          window.location.href = value.indexOf("://") >= 0 ? value : "https://" + value;
+        } else {
+          window.location.href = "https://yandex.ru/search/?text=" + encodeURIComponent(value);
+        }
+      });
+
+      themeButton.addEventListener("click", function () {
+        var current = document.documentElement.getAttribute("data-theme");
+        var next = current === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("yr-theme", next); } catch (_) {}
+      });
+
+      try {
+        var savedTheme = localStorage.getItem("yr-theme");
+        if (savedTheme === "light" || savedTheme === "dark") {
+          document.documentElement.setAttribute("data-theme", savedTheme);
+        }
+      } catch (_) {}
+
+      updateClock();
+      window.setInterval(updateClock, 15000);
+      query.focus();
+    }());
+  </script>
+</body>
+</html>
