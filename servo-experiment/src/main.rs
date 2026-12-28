@@ -12,8 +12,17 @@ use std::{
 };
 
 use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+use std::str::FromStr;
 
 use euclid::Scale;
+use keyboard_types::{Code as ServoCode, Key as ServoKey, KeyState, Location as ServoKeyLocation};
+use servo::input_events::{
+    KeyboardEvent as ServoKeyboardEvent,
+    MouseButton as ServoMouseButton,
+    MouseButtonAction as ServoMouseButtonAction,
+    MouseButtonEvent as ServoMouseButtonEvent,
+    MouseMoveEvent as ServoMouseMoveEvent,
+};
 use servo::{
     InputEvent, Modifiers, Servo, ServoBuilder, WebView, WebViewBuilder,
     WheelDelta, WheelEvent, WheelMode, RenderingContext, WindowRenderingContext,
@@ -23,9 +32,10 @@ use url::Url;
 use webrender_api::units::DevicePoint;
 use winit::{
     application::ApplicationHandler,
-    event::{MouseScrollDelta, WindowEvent},
+    event::{ElementState, MouseButton as WinitMouseButton, MouseScrollDelta, WindowEvent},
     event_loop::EventLoop,
     raw_window_handle::{HasDisplayHandle, HasWindowHandle},
+    keyboard::{Key as WinitKey, KeyLocation as WinitKeyLocation, PhysicalKey},
     window::Window,
 };
 
@@ -203,6 +213,8 @@ struct AppState {
     rendering_context: Rc<WindowRenderingContext>,
     webviews: RefCell<Vec<WebView>>,
     first_frame_logged: Cell<bool>,
+    cursor_position: Cell<DevicePoint>,
+    modifiers: Cell<Modifiers>,
 }
 
 impl servo::WebViewDelegate for AppState {
@@ -293,6 +305,8 @@ impl ApplicationHandler<WakerEvent> for App {
                 rendering_context: context,
                 webviews: RefCell::new(Vec::new()),
                 first_frame_logged: Cell::new(false),
+                cursor_position: Cell::new(DevicePoint::default()),
+                modifiers: Cell::new(Modifiers::default()),
             });
 
             // Browser startup is the local new-tab page. A URL is opened only when
@@ -356,6 +370,90 @@ impl ApplicationHandler<WakerEvent> for App {
                     }
                 }
             }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                if let Self::Running(state) = self {
+                    let source = modifiers.state();
+                    let mut flags = Modifiers::default();
+                    if source.shift_key() { flags.insert(Modifiers::SHIFT); }
+                    if source.control_key() { flags.insert(Modifiers::CONTROL); }
+                    if source.alt_key() { flags.insert(Modifiers::ALT); }
+                    if source.super_key() { flags.insert(Modifiers::META); }
+                    state.modifiers.set(flags);
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                if let Self::Running(state) = self {
+                    let point = DevicePoint::new(position.x as f32, position.y as f32);
+                    state.cursor_position.set(point);
+                    if let Some(view) = state.webviews.borrow().last() {
+                        view.notify_input_event(InputEvent::MouseMove(ServoMouseMoveEvent::new(point.into())));
+                        state.servo.spin_event_loop();
+                    }
+                }
+            }
+            WindowEvent::MouseInput { state: button_state, button, .. } => {
+                if let Self::Running(state) = self {
+                    let servo_button = match button {
+                        WinitMouseButton::Left => ServoMouseButton::Primary,
+                        WinitMouseButton::Middle => ServoMouseButton::Auxiliary,
+                        WinitMouseButton::Right => ServoMouseButton::Secondary,
+                        WinitMouseButton::Back => ServoMouseButton::Back,
+                        WinitMouseButton::Forward => ServoMouseButton::Forward,
+                        WinitMouseButton::Other(value) => ServoMouseButton::Other(value),
+                    };
+                    let action = if button_state == ElementState::Pressed {
+                        ServoMouseButtonAction::Down
+                    } else {
+                        ServoMouseButtonAction::Up
+                    };
+                    if let Some(view) = state.webviews.borrow().last() {
+                        view.notify_input_event(InputEvent::MouseButton(ServoMouseButtonEvent::new(
+                            action,
+                            servo_button,
+                            state.cursor_position.get().into(),
+                        )));
+                        state.servo.spin_event_loop();
+                    }
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let Self::Running(state) = self {
+                    let key = match &event.logical_key {
+                        WinitKey::Character(character) => ServoKey::Character(character.to_string()),
+                        WinitKey::Named(named) => ServoKey::from_str(&format!("{named:?}")).unwrap_or_default(),
+                        WinitKey::Unidentified(_) | WinitKey::Dead(_) => ServoKey::default(),
+                    };
+                    let code = match event.physical_key {
+                        PhysicalKey::Code(code) => ServoCode::from_str(&format!("{code:?}"))
+                            .unwrap_or(ServoCode::Unidentified),
+                        PhysicalKey::Unidentified(_) => ServoCode::Unidentified,
+                    };
+                    let location = match event.location {
+                        WinitKeyLocation::Left => ServoKeyLocation::Left,
+                        WinitKeyLocation::Right => ServoKeyLocation::Right,
+                        WinitKeyLocation::Numpad => ServoKeyLocation::Numpad,
+                        _ => ServoKeyLocation::Standard,
+                    };
+                    let key_state = if event.state == ElementState::Pressed {
+                        KeyState::Down
+                    } else {
+                        KeyState::Up
+                    };
+                    let input = ServoKeyboardEvent::new_without_event(
+                        key_state,
+                        key,
+                        code,
+                        location,
+                        state.modifiers.get(),
+                        event.repeat,
+                        false,
+                    );
+                    if let Some(view) = state.webviews.borrow().last() {
+                        view.notify_input_event(InputEvent::Keyboard(input));
+                        state.servo.spin_event_loop();
+                    }
+                }
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 if let Self::Running(state) = self {
                     if let Some(view) = state.webviews.borrow().last() {
@@ -367,9 +465,10 @@ impl ApplicationHandler<WakerEvent> for App {
                         };
                         view.notify_input_event(InputEvent::Wheel(WheelEvent::new(
                             WheelDelta { x, y, z: 0.0, mode },
-                            DevicePoint::default().into(),
-                            Modifiers::default(),
+                            state.cursor_position.get().into(),
+                            state.modifiers.get(),
                         )));
+                        state.servo.spin_event_loop();
                     }
                 }
             }
