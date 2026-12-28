@@ -2,7 +2,7 @@ name: WebView2 single-instance test build
 
 on:
   push:
-    branches: [yandex-newtab-reference]
+    branches: [yandex-newtab-reference, yarust-stability-pass]
   workflow_dispatch:
 
 permissions:
