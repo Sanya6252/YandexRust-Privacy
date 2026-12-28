@@ -21,28 +21,29 @@ use wry::{
 #[cfg(target_os = "windows")]
 use wry::WebViewBuilderExtWindows;
 
-const TOOLBAR_HEIGHT: f64 = 112.0;
-const HOME_URL: &str = "https://ya.ru";
+const TOOLBAR_HEIGHT: f64 = 84.0;
+const HOME_URL: &str = "yarust://newtab";
+const NEW_TAB_HTML: &str = include_str!("../assets/newtab.html");
 const MAX_TABS: usize = 3;
 
 const TOOLBAR_HTML: &str = r#"<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}
-body{font:14px "Segoe UI",Arial,sans-serif;background:#f1f2f4;color:#202124}
-.tabs{height:44px;display:flex;align-items:end;padding:0 12px;gap:5px;background:#e8eaf0;overflow:hidden}
-.tab{height:35px;min-width:105px;max-width:220px;padding:0 8px 0 12px;display:flex;align-items:center;gap:8px;background:#f7f8fa;border-radius:10px 10px 0 0;color:#292b30;cursor:pointer;flex:0 1 190px}
-.tab.active{background:#fff}.tabname{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body{font:14px "Segoe UI",Arial,sans-serif;background:#70787d;color:#eef2f4}
+.tabs{height:36px;display:flex;align-items:end;padding:0 12px;gap:5px;background:#70787d;overflow:hidden}
+.tab{height:31px;min-width:105px;max-width:220px;padding:0 8px 0 12px;display:flex;align-items:center;gap:8px;background:#858d92;border-radius:10px 10px 0 0;color:#f5f7f8;cursor:pointer;flex:0 1 190px}
+.tab.active{background:#f4f5f6;color:#24292d}.tabname{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .favicon{width:9px;height:9px;border-radius:50%;background:#fc3f1d;flex:none}
 .close{border:0;background:transparent;color:#818792;border-radius:50%;font-size:15px;width:22px;height:22px;cursor:pointer;flex:none}
 .close:hover{background:#e8eaf0}.plus{height:30px;width:30px;border:0;border-radius:50%;background:transparent;font-size:22px;color:#555;cursor:pointer;flex:none}
 .plus:hover,.nav:hover,.round:hover,.menu:hover{background:#e9edf2}
-.toolbar{height:68px;display:flex;align-items:center;gap:7px;padding:0 14px;background:#fff;border-bottom:1px solid #e4e6eb}
-.nav{width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:#4b5563;font-size:20px;cursor:pointer;flex:none}
-.address-wrap{height:40px;display:flex;align-items:center;flex:1;min-width:80px;border:1px solid #e2e5e9;border-radius:14px;background:#f4f5f7;padding:0 13px;gap:9px}
-.address-wrap:focus-within{background:#fff;border-color:#aab8d2;box-shadow:0 0 0 2px #e6edfa}
-input{border:0;outline:0;background:transparent;width:100%;font-size:14px;color:#24262a}
-.round,.menu{width:35px;height:35px;border:0;border-radius:50%;background:transparent;color:#4b5563;font-size:18px;cursor:pointer;flex:none}
+.toolbar{height:48px;display:flex;align-items:center;gap:7px;padding:0 14px;background:#70787d;border-bottom:1px solid rgba(255,255,255,.2)}
+.nav{width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:#eef2f4;font-size:20px;cursor:pointer;flex:none}
+.address-wrap{height:34px;display:flex;align-items:center;flex:1;min-width:80px;border:1px solid rgba(255,255,255,.08);border-radius:18px;background:#858d92;padding:0 13px;gap:9px}
+.address-wrap:focus-within{background:#929ba1;border-color:#c5d0d5;box-shadow:0 0 0 2px rgba(230,237,250,.22)}
+input{border:0;outline:0;background:transparent;width:100%;font-size:14px;color:#fff}input::placeholder{color:#e0e5e8}
+.round,.menu{width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:#eef2f4;font-size:18px;cursor:pointer;flex:none}
 .panel{display:none;position:absolute;right:13px;top:51px;width:300px;max-height:calc(100% - 60px);overflow:auto;background:#fff;border:1px solid #e4e6eb;border-radius:15px;box-shadow:0 12px 35px #18243a25;padding:10px;z-index:5}
 .panel.open{display:block}.panelhead{font-weight:600;padding:8px 9px 10px}.item{display:block;width:100%;border:0;text-align:left;background:#fff;border-radius:9px;padding:9px;color:#30343b;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item:hover{background:#f1f3f6}.muted{color:#858b95;font-size:12px;padding:7px 9px}
@@ -201,13 +202,23 @@ impl BrowserApp {
         let index=self.next_tab_id; self.next_tab_id+=1;
         let proxy_load=self.proxy.clone();
         let proxy_title=self.proxy.clone();
-        let mut builder=WebViewBuilder::new()
-            .with_url(url)
+        let mut builder = if url == HOME_URL {
+            WebViewBuilder::new().with_html(NEW_TAB_HTML)
+        } else {
+            WebViewBuilder::new().with_url(url)
+        };
+        builder = builder
             .with_bounds(Self::rect(0.0,TOOLBAR_HEIGHT,width,height-TOOLBAR_HEIGHT))
             .with_on_page_load_handler(move |event,url| {
                 if matches!(event,PageLoadEvent::Finished) { let _=proxy_load.send_event(BrowserEvent::PageLoaded(index,url)); }
             })
             .with_document_title_changed_handler(move |title| { let _=proxy_title.send_event(BrowserEvent::TitleChanged(index,title)); });
+        let proxy_ipc = self.proxy.clone();
+        builder = builder.with_ipc_handler(move |request| {
+            if let Some(event) = ipc_event(request.body()) {
+                let _ = proxy_ipc.send_event(event);
+            }
+        });
         // Keep a shared profile for tabs. Extension hosting is temporarily disabled:
         // the current UI has no extension manager yet, and older WebView2 runtimes
         // may fail when extension support is initialized.
@@ -224,8 +235,19 @@ impl BrowserApp {
         }
     }
 
-    fn navigate(&self,value:&str) {
+    fn navigate(&mut self,value:&str) {
         let input=value.trim(); if input.is_empty(){return}
+        if input == HOME_URL {
+            if let Some(tab)=self.tabs.get(self.active) {
+                let _=tab.view.load_html(NEW_TAB_HTML);
+            }
+            if let Some(tab)=self.tabs.get_mut(self.active) {
+                tab.url=HOME_URL.to_string();
+                tab.title="Новая вкладка".into();
+            }
+            self.save_data(); self.render_tabs();
+            return;
+        }
         let url=if input.starts_with("https://")||input.starts_with("http://"){input.to_string()}
         else if input.contains('.')&&!input.contains(' '){format!("https://{input}")}
         else { let base=match self.data.search_engine.as_str(){"google"=>"https://www.google.com/search?q=","duckduckgo"=>"https://duckduckgo.com/?q=",_=>"https://yandex.ru/search/?text="}; format!("{base}{}",percent_encode(input)) };
@@ -272,7 +294,7 @@ impl BrowserApp {
             BrowserEvent::Back=>if let Some(t)=self.tabs.get(self.active){let _=t.view.go_back();},
             BrowserEvent::Forward=>if let Some(t)=self.tabs.get(self.active){let _=t.view.go_forward();},
             BrowserEvent::Reload=>if let Some(t)=self.tabs.get(self.active){let _=t.view.reload();},
-            BrowserEvent::Home=>if let Some(t)=self.tabs.get(self.active){let _=t.view.load_url(HOME_URL);},
+            BrowserEvent::Home=>self.navigate(HOME_URL),
             BrowserEvent::NewTab=>self.create_tab(event_loop,HOME_URL),
             BrowserEvent::SwitchTab(i)=>if i<self.tabs.len(){self.active=i;self.layout_tabs();self.render_tabs();self.save_data();},
             BrowserEvent::CloseTab(i)=>self.close_tab(i),
