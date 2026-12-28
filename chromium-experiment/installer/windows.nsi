@@ -53,6 +53,8 @@ VIAddVersionKey "LegalCopyright" "YandexRust Privacy"
 !define MUI_STARTMENUPAGE_REGISTRY_KEY "Software\${PRODUCT_NAME}"
 !define MUI_STARTMENUPAGE_REGISTRY_VALUENAME "Start Menu Folder"
 
+Var StartMenuFolder
+
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\..\LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
@@ -64,8 +66,6 @@ VIAddVersionKey "LegalCopyright" "YandexRust Privacy"
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "Russian"
-
-Var StartMenuFolder
 
 Function .onInit
   SetShellVarContext current
