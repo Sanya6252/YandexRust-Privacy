@@ -236,9 +236,7 @@ const BROWSER_CHROME_SCRIPT: &str = r#"(() => {
     };
 
     document.documentElement.style.setProperty("scroll-padding-top", "84px");
-    if (location.protocol === "about:" && document.body) {
-      document.body.style.paddingTop = "84px";
-    }
+    document.body.style.setProperty("padding-top", "84px", "important");
     document.documentElement.append(host);
     document.addEventListener("keydown", event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "l") {
@@ -285,7 +283,7 @@ fn default_search_engine() -> String { "yandex".into() }
 enum BrowserEvent {
     Navigate(String), Open(String), Back, Forward, Reload, Home, NewTab,
     SwitchTab(usize), CloseTab(usize), CloseActive,
-    PageLoaded(u64, String), TitleChanged(String),
+    PageLoaded(u64, String), TitleChanged(u64, String),
     Bookmark, RemoveBookmark(usize), ShowPanel(String), ClearHistory, SetSearchEngine(String),
 }
 
@@ -431,6 +429,7 @@ impl BrowserApp {
         let active_id = self.active_tab_id.clone();
         let proxy_load = self.proxy.clone();
         let proxy_title = self.proxy.clone();
+        let title_tab_id = self.active_tab_id.clone();
 
         let mut builder = if initial_url == HOME_URL {
             WebViewBuilder::new().with_html(NEW_TAB_HTML)
@@ -447,7 +446,8 @@ impl BrowserApp {
                 }
             })
             .with_document_title_changed_handler(move |title| {
-                let _ = proxy_title.send_event(BrowserEvent::TitleChanged(title));
+                let id = title_tab_id.load(Ordering::Relaxed);
+                let _ = proxy_title.send_event(BrowserEvent::TitleChanged(id, title));
             });
 
         let proxy_ipc = self.proxy.clone();
@@ -609,14 +609,16 @@ impl BrowserApp {
                     }
                 }
             }
-            BrowserEvent::TitleChanged(title) => {
-                if let Some(tab) = self.tabs.get_mut(self.active) {
+            BrowserEvent::TitleChanged(id, title) => {
+                if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) {
                     tab.title = title.clone();
                     if let Some(entry) = self.data.history.iter_mut().rev().find(|entry| entry.url == tab.url) {
                         entry.title = title;
                     }
-                    self.save_data();
-                    self.render_tabs();
+                    if self.tabs.get(self.active).map(|tab| tab.id) == Some(id) {
+                        self.save_data();
+                        self.render_tabs();
+                    }
                 }
             }
             BrowserEvent::Bookmark => self.bookmark_current(),
