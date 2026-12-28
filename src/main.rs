@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::{
     env, fs,
+    io::Write,
     path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -366,8 +367,33 @@ impl BrowserApp {
         self.data.session_urls = self.tabs.iter().map(|tab| tab.url.clone()).collect();
         self.data.active_index = self.active;
         let path = Self::data_path();
-        if let Some(parent) = path.parent() { let _ = fs::create_dir_all(parent); }
-        if let Ok(bytes) = serde_json::to_vec_pretty(&self.data) { let _ = fs::write(path, bytes); }
+        if let Some(parent) = path.parent() {
+            if let Err(error) = fs::create_dir_all(parent) {
+                log_diagnostic(&format!("Не удалось создать каталог профиля: {error}"));
+                return;
+            }
+        }
+        let bytes = match serde_json::to_vec_pretty(&self.data) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                log_diagnostic(&format!("Не удалось сериализовать профиль: {error}"));
+                return;
+            }
+        };
+        let mut temporary = path.clone();
+        temporary.set_extension("json.tmp");
+        if let Err(error) = fs::write(&temporary, bytes) {
+            log_diagnostic(&format!("Не удалось записать временный профиль: {error}"));
+            return;
+        }
+        if let Err(error) = fs::rename(&temporary, &path) {
+            // Windows does not replace an existing destination with rename().
+            let _ = fs::remove_file(&path);
+            if let Err(second_error) = fs::rename(&temporary, &path) {
+                log_diagnostic(&format!("Не удалось сохранить профиль: {error}; повтор: {second_error}"));
+                let _ = fs::remove_file(&temporary);
+            }
+        }
     }
 
     fn rect(width: f64, height: f64) -> Rect {
@@ -387,8 +413,17 @@ impl BrowserApp {
     fn load_active_page(&self) {
         let Some(view) = self.view.as_ref() else { return };
         let Some(tab) = self.tabs.get(self.active) else { return };
-        if tab.url == HOME_URL { let _ = view.load_html(NEW_TAB_HTML); }
-        else { let _ = view.load_url(&tab.url); }
+        let result = if tab.url == HOME_URL {
+            view.load_html(NEW_TAB_HTML)
+        } else {
+            view.load_url(&tab.url)
+        };
+        if let Err(error) = result {
+            log_diagnostic(&format!("Ошибка перехода на {}: {error}", tab.url));
+            if let Some(window) = self.window.as_ref() {
+                window.set_title("ЯRust — ошибка загрузки страницы");
+            }
+        }
     }
 
     fn render_tabs(&self) {
@@ -458,13 +493,19 @@ impl BrowserApp {
         });
 
         #[cfg(target_os = "windows")]
-        { builder = builder.with_profile_name("Default"); }
+        { builder = builder.with_profile_name("YandexRustPrivacy"); }
 
         match builder.build_as_child(window) {
-            Ok(view) => self.view = Some(view),
+            Ok(view) => {
+                self.view = Some(view);
+                log_diagnostic("WebView2 успешно создан");
+            }
             Err(error) => {
-                eprintln!("Не удалось создать WebView2: {error}");
-                event_loop.exit();
+                log_diagnostic(&format!("Не удалось создать WebView2: {error}"));
+                window.set_title("ЯRust — не удалось запустить WebView2 (подробности в журнале)");
+                // Keep the native window open so the user can read the diagnostic
+                // log instead of silently terminating the whole application.
+                let _ = event_loop;
             }
         }
     }
@@ -684,17 +725,23 @@ impl ApplicationHandler<BrowserEvent> for BrowserApp {
         };
         self.window = Some(window);
 
-        let restore_url = self.data.session_urls
-            .get(self.data.active_index.min(self.data.session_urls.len().saturating_sub(1)))
+        let mut restored_urls: Vec<String> = self.data.session_urls.iter()
+            .filter(|url| !url.trim().is_empty())
+            .take(MAX_TABS)
             .cloned()
-            .filter(|url| !url.is_empty())
-            .unwrap_or_else(|| HOME_URL.to_string());
+            .collect();
+        if restored_urls.is_empty() { restored_urls.push(HOME_URL.to_string()); }
 
-        let id = self.next_tab_id;
-        self.next_tab_id += 1;
-        self.tabs.push(Tab::new(id, restore_url.clone()));
-        self.active = 0;
-        self.active_tab_id.store(id, Ordering::Relaxed);
+        self.tabs.clear();
+        for url in restored_urls {
+            let id = self.next_tab_id;
+            self.next_tab_id += 1;
+            self.tabs.push(Tab::new(id, url));
+        }
+        self.active = self.data.active_index.min(self.tabs.len().saturating_sub(1));
+        let active_id = self.tabs[self.active].id;
+        let restore_url = self.tabs[self.active].url.clone();
+        self.active_tab_id.store(active_id, Ordering::Relaxed);
         self.create_webview(event_loop, &restore_url);
         self.render_tabs();
         self.save_data();
@@ -752,13 +799,22 @@ fn percent_encode(input: &str) -> String {
 }
 
 fn percent_decode(input: &str) -> String {
+    fn hex_value(byte: u8) -> Option<u8> {
+        match byte {
+            b'0'..=b'9' => Some(byte - b'0'),
+            b'a'..=b'f' => Some(byte - b'a' + 10),
+            b'A'..=b'F' => Some(byte - b'A' + 10),
+            _ => None,
+        }
+    }
+
     let bytes = input.as_bytes();
     let mut output = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
         if bytes[index] == b'%' && index + 2 < bytes.len() {
-            if let Ok(value) = u8::from_str_radix(&input[index + 1..index + 3], 16) {
-                output.push(value);
+            if let (Some(high), Some(low)) = (hex_value(bytes[index + 1]), hex_value(bytes[index + 2])) {
+                output.push((high << 4) | low);
                 index += 3;
                 continue;
             }
@@ -769,12 +825,37 @@ fn percent_decode(input: &str) -> String {
     String::from_utf8_lossy(&output).into_owned()
 }
 
+fn diagnostic_path() -> PathBuf {
+    let base = env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(env::temp_dir);
+    base.join("YandexRustPrivacy").join("browser.log")
+}
+
+fn log_diagnostic(message: &str) {
+    let path = diagnostic_path();
+    if let Some(parent) = path.parent() { let _ = fs::create_dir_all(parent); }
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let _ = writeln!(file, "[{timestamp}] {message}");
+    }
+}
+
 fn main() {
-    let event_loop = EventLoop::<BrowserEvent>::with_user_event().build()
-        .expect("Не удалось создать цикл событий Windows");
+    std::panic::set_hook(Box::new(|info| {
+        log_diagnostic(&format!("PANIC: {info}"));
+    }));
+
+    log_diagnostic("Запуск ЯRust");
+    let event_loop = match EventLoop::<BrowserEvent>::with_user_event().build() {
+        Ok(event_loop) => event_loop,
+        Err(error) => {
+            log_diagnostic(&format!("Не удалось создать цикл событий: {error}"));
+            return;
+        }
+    };
     let proxy = event_loop.create_proxy();
     let mut app = BrowserApp::new(proxy);
     if let Err(error) = event_loop.run_app(&mut app) {
-        eprintln!("Ошибка приложения: {error}");
+        log_diagnostic(&format!("Ошибка приложения: {error}"));
     }
+    log_diagnostic("Завершение ЯRust");
 }
