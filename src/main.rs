@@ -859,3 +859,24 @@ fn main() {
     }
     log_diagnostic("Завершение ЯRust");
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{percent_decode, percent_encode};
+
+    #[test]
+    fn percent_decode_handles_russian_utf8() {
+        assert_eq!(percent_decode("%D0%AFRust"), "ЯRust");
+    }
+
+    #[test]
+    fn percent_decode_keeps_malformed_sequences_without_panicking() {
+        assert_eq!(percent_decode("%ZZ%"), "%ZZ%");
+    }
+
+    #[test]
+    fn percent_encode_and_decode_round_trip() {
+        let value = "Поиск Яндекса: погода + новости";
+        assert_eq!(percent_decode(&percent_encode(value)), value);
+    }
+}
