@@ -390,7 +390,7 @@ fn resolve_navigation_target(value:&str,search_engine:&str)->Option<String>{
         return Some(input.to_string());
     }
 
-    let first=input.split(['/', '?', '#']).next().unwrap_or("");
+    let first=input.split(|ch| ch=='/' || ch=='?' || ch=='#').next().unwrap_or("");
     let has_whitespace=input.chars().any(char::is_whitespace);
     let is_local_host=first.eq_ignore_ascii_case("localhost")
         || first.to_ascii_lowercase().starts_with("localhost:");
@@ -398,7 +398,8 @@ fn resolve_navigation_target(value:&str,search_engine:&str)->Option<String>{
     let has_domain_dot=first.contains('.');
     let looks_like_host=!has_whitespace && (is_local_host || is_ipv6 || has_domain_dot);
     if looks_like_host {
-        return Some(format!("https://{input}"));
+        let scheme=if is_local_host {"http://"} else {"https://"};
+        return Some(format!("{scheme}{input}"));
     }
 
     let base=match search_engine {
@@ -418,7 +419,7 @@ mod navigation_tests {
     #[test]
     fn domain_gets_https(){assert_eq!(resolve_navigation_target("ya.ru","yandex").as_deref(),Some("https://ya.ru"));}
     #[test]
-    fn localhost_with_port_is_a_url(){assert_eq!(resolve_navigation_target("localhost:3000","yandex").as_deref(),Some("https://localhost:3000"));}
+    fn localhost_with_port_is_a_url(){assert_eq!(resolve_navigation_target("localhost:3000","yandex").as_deref(),Some("http://localhost:3000"));}
     #[test]
     fn protocol_is_case_insensitive(){assert_eq!(resolve_navigation_target("HTTPS://ya.ru","yandex").as_deref(),Some("HTTPS://ya.ru"));}
     #[test]
