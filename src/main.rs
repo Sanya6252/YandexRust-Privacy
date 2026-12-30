@@ -236,10 +236,7 @@ impl BrowserApp {
     }
 
     fn navigate(&self,value:&str) {
-        let input=value.trim(); if input.is_empty(){return}
-        let url=if input.starts_with("https://")||input.starts_with("http://"){input.to_string()}
-        else if input.contains('.')&&!input.contains(' '){format!("https://{input}")}
-        else { let base=match self.data.search_engine.as_str(){"google"=>"https://www.google.com/search?q=","duckduckgo"=>"https://duckduckgo.com/?q=",_=>"https://yandex.ru/search/?text="}; format!("{base}{}",percent_encode(input)) };
+        let Some(url)=resolve_navigation_target(value,&self.data.search_engine) else{return};
         if let Some(tab)=self.tabs.get(self.active){let _=tab.view.load_url(&url);}
     }
 
@@ -381,6 +378,55 @@ fn percent_decode(input:&str)->String{
     let bytes=input.as_bytes();let mut out=Vec::with_capacity(bytes.len());let mut i=0;
     while i<bytes.len(){if bytes[i]==b'%'&&i+2<bytes.len(){if let Ok(v)=u8::from_str_radix(&input[i+1..i+3],16){out.push(v);i+=3;continue}}out.push(bytes[i]);i+=1;}
     String::from_utf8_lossy(&out).into_owned()
+}
+
+fn resolve_navigation_target(value:&str,search_engine:&str)->Option<String>{
+    let input=value.trim();
+    if input.is_empty(){return None}
+
+    if input.starts_with("//"){return Some(format!("https:{input}"))}
+    if input.get(..7).map(|s|s.eq_ignore_ascii_case("http://")).unwrap_or(false)
+        || input.get(..8).map(|s|s.eq_ignore_ascii_case("https://")).unwrap_or(false) {
+        return Some(input.to_string());
+    }
+
+    let first=input.split(['/', '?', '#']).next().unwrap_or("");
+    let has_whitespace=input.chars().any(char::is_whitespace);
+    let is_local_host=first.eq_ignore_ascii_case("localhost")
+        || first.to_ascii_lowercase().starts_with("localhost:");
+    let is_ipv6=first.starts_with('[') && first.contains(']');
+    let has_domain_dot=first.contains('.');
+    let looks_like_host=!has_whitespace && (is_local_host || is_ipv6 || has_domain_dot);
+    if looks_like_host {
+        return Some(format!("https://{input}"));
+    }
+
+    let base=match search_engine {
+        "google"=>"https://www.google.com/search?q=",
+        "duckduckgo"=>"https://duckduckgo.com/?q=",
+        _=>"https://yandex.ru/search/?text=",
+    };
+    Some(format!("{base}{}",percent_encode(input)))
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::resolve_navigation_target;
+
+    #[test]
+    fn empty_input_is_ignored(){assert_eq!(resolve_navigation_target("  ","yandex"),None);}
+    #[test]
+    fn domain_gets_https(){assert_eq!(resolve_navigation_target("ya.ru","yandex").as_deref(),Some("https://ya.ru"));}
+    #[test]
+    fn localhost_with_port_is_a_url(){assert_eq!(resolve_navigation_target("localhost:3000","yandex").as_deref(),Some("https://localhost:3000"));}
+    #[test]
+    fn protocol_is_case_insensitive(){assert_eq!(resolve_navigation_target("HTTPS://ya.ru","yandex").as_deref(),Some("HTTPS://ya.ru"));}
+    #[test]
+    fn protocol_relative_url_is_supported(){assert_eq!(resolve_navigation_target("//ya.ru","yandex").as_deref(),Some("https://ya.ru"));}
+    #[test]
+    fn plain_text_uses_yandex_search(){assert_eq!(resolve_navigation_target("погода в Пышме","yandex").as_deref(),Some("https://yandex.ru/search/?text=%D0%BF%D0%BE%D0%B3%D0%BE%D0%B4%D0%B0%20%D0%B2%20%D0%9F%D1%8B%D1%88%D0%BC%D0%B5"));}
+    #[test]
+    fn alternate_search_engine_is_respected(){assert_eq!(resolve_navigation_target("rust browser","google").as_deref(),Some("https://www.google.com/search?q=rust%20browser"));}
 }
 
 fn main(){
